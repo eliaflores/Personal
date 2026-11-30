@@ -844,7 +844,8 @@ function cardState(card){
       daysToPay:daysBetween(t,P)});
   } else {
     // solo cuenta lo que pasó después del saldo que capturaste
-    const inRange=x=>{ const d=x.date||""; if(d>initDate) return true; if(d<initDate) return false; return !card.balanceSetAt||(x.createdAt||0)>card.balanceSetAt; };
+    const forced=new Set(card.countIds||[]);
+    const inRange=x=>{ if(forced.has(x.id)) return true; const d=x.date||""; if(d>initDate) return true; if(d<initDate) return false; return !card.balanceSetAt||(x.createdAt||0)>card.balanceSetAt; };
     const sum=a=>r2(a.reduce((s,x)=>s+(+x.amount||0),0));
     const spent=sum(exps.filter(inRange));
     const dep=sum(pays.filter(inRange));
@@ -852,7 +853,7 @@ function cardState(card){
     const loanOut=sum(all("loanpay").filter(p=>lids.has(p.loanId)&&inRange(p)));
     const paidOutList=[...all("transfer").filter(p=>p.fromId===card.id&&inRange(p)),...all("pay").filter(p=>p.fromId===card.id&&inRange(p)),...all("loanpay").filter(p=>p.fromId===card.id&&!lids.has(p.loanId)&&inRange(p))];
     const paidOut=sum(paidOutList);
-    Object.assign(st,{spent,dep,loanOut,paidOut,paidOutList,balance:r2(init+dep-spent-loanOut-paidOut)});
+    Object.assign(st,{spent,dep,loanOut,paidOut,paidOutList,inRange,balance:r2(init+dep-spent-loanOut-paidOut)});
   }
   cacheState.set(card.id,st);
   return st;
@@ -1224,7 +1225,7 @@ function incForm(rec,opts={}){
       <label class="f">Monto<input type="number" id="iAmt" step="0.01" inputmode="decimal" value="${rec.amount||""}" placeholder="0.00"></label>
       <label class="f">Fecha<input type="date" id="iDate" value="${rec.date||todayS()}"></label>
     </div>
-    <label class="f" id="iFromL">Desde<select id="iFrom">${moneyAccOpts(rec.fromId||opts.from||"cash")}</select></label>
+    <label class="f" id="iFromL">Desde<select id="iFrom">${moneyAccOpts(rec.fromId||opts.from||((all("card").filter(c=>c.type==="debito").sort((a,b)=>cardState(b).balance-cardState(a).balance)[0]||{}).id||"cash"))}</select></label>
     <label class="f"><span id="iToT">¿En qué cuenta entró?</span><select id="iTo">${moneyAccOpts(rec.cardId||opts.to||(opts.from&&isAcc(opts.from)?guessDest(get(opts.from)):firstDeb))}</select></label>
     <label class="f">Descripción (opcional)<input type="text" id="iDesc" value="${esc(rec.note||"")}" placeholder="Ej. quincena, venta de ropa, depósito en cajero"></label>
     <div class="note small" id="iHint"></div>
@@ -1272,9 +1273,12 @@ function moveRow(x,showAcc){ const p=x.r; const isDep=p.kind==="transfer"; const
   return `<div class="item" ${editable?`data-act="${isDep?"editDep":"editInc"}" data-id="${p.id}"`:`style="cursor:default"`}><span class="thumb" style="background:${pos?"var(--good-soft)":"var(--surface-2)"};color:${pos?"var(--good)":"var(--muted)"};font-size:18px">${tr?"⇄":x.sign>0?"+":"−"}</span>
     <div class="main"><div class="title">${esc(x.label)}${p.flowId?` <span class="chip">del plan</span>`:""}</div><div class="small muted">${fDateS(p.date)}${x.sub?` · ${esc(x.sub)}`:""}${acc?` · ${esc(acc)}`:""}${p.note&&p.note!=="Recarga de vales"?` · ${esc(p.note)}`:""}</div></div>
     <div class="num" style="font-weight:700;color:${pos?"var(--good)":"inherit"}">${tr?"":x.sign>0?"+":"−"}${money(+p.amount||0)}</div></div>`; }
+// ¿este movimiento cuenta en el saldo de esa cuenta? (los de antes del saldo que capturaste ya van incluidos en él)
+function moveCounts(accId,r){ if(accId==="cash") return cashState().after(r); const c=get(accId); if(!c||c.kind!=="card"||c.type==="credito") return true; const st=cardState(c); return st.inRange?st.inRange(r):true; }
+function capturedAt(accId){ if(accId==="cash"){ const st=settings(); return st.cashDate?fDateS(st.cashDate):""; } const c=get(accId); return c?fDateS(c.initialDate||todayS()):""; }
 function accMovesHtml(id){ const mv=accMoves(id);
   return `<div class="spread"><h3 style="margin:0">Ingresos y movimientos</h3><div class="row" style="gap:6px"><button class="btn sm" data-act="newInc" data-to="${id}">＋ Ingreso</button><button class="btn sm" data-act="newTransfer" data-from="${id}">Transferir</button></div></div>
-    ${mv.length?`<div class="list">${mv.slice(0,40).map(x=>moveRow(x,false)).join("")}</div>`:`<p class="muted small">Aún no hay ingresos ni transferencias en esta cuenta. Registra tu sueldo, depósitos o transferencias para tener tu historial.</p>`}`; }
+    ${mv.length?`<div class="list">${mv.slice(0,40).map(x=>{ const ok=moveCounts(id,x.r); const row=moveRow(x,false); return ok?row:row.replace('</div></div>\n    <div class="num"',`</div><div class="small" style="color:var(--warn)">No cuenta en este saldo: es de antes del saldo que pusiste el ${capturedAt(id)}. <a href="#" data-act="countMove" data-acc="${id}" data-id="${x.r.id}">Contarlo</a></div></div>\n    <div class="num"`); }).join("")}</div>`:`<p class="muted small">Aún no hay ingresos ni transferencias en esta cuenta. Registra tu sueldo, depósitos o transferencias para tener tu historial.</p>`}`; }
 let gtab="gastos"; try{ gtab=localStorage.getItem("mc-gtab")||"gastos"; }catch(e){}
 let incMonth="";
 function incomeView(){
@@ -1537,11 +1541,12 @@ function saveConfig(){
 }
 function cashState(){
   const st=settings(); const captured=+st.cash||0; const date=st.cashDate||""; const setAt=+st.cashSetAt||0;
-  const after=x=>{ if(!date) return false; const d=x.date||""; if(d>date) return true; if(d<date) return false; return (x.createdAt||0)>setAt; };
+  const forced=new Set(st.cashCountIds||[]);
+  const after=x=>{ if(forced.has(x.id)) return true; if(!date) return false; const d=x.date||""; if(d>date) return true; if(d<date) return false; return (x.createdAt||0)>setAt; };
   const spentList=[...all("exp").filter(e=>!e.cardId&&after(e)),...["pay","loanpay","transfer"].flatMap(k=>all(k).filter(x=>x.fromId==="cash"&&after(x)))];
   const spent=r2(spentList.reduce((a,e)=>a+(+e.amount||0),0));
   const inList=all("pay").filter(p=>p.cardId==="cash"&&after(p)); const received=r2(inList.reduce((a,x)=>a+(+x.amount||0),0));
-  return {captured,date,spent,received,count:spentList.length,balance:r2(captured-spent+received)};
+  return {captured,date,spent,received,count:spentList.length,after,balance:r2(captured-spent+received)};
 }
 function cashForm(){
   const cs=cashState();
@@ -2202,7 +2207,7 @@ function vTarjetas(){
         <div><span>Uso</span><span>${utilChip(st.util)}</span></div>
         <div style="grid-column:1/-1"><button type="button" class="btn sm" data-act="stmtPaid" data-id="${c.id}">Ya pagué el corte del ${fDateS(ds(st.stmtCut))}</button></div>
         ${st.loanDue>0?`<div><span>Préstamos en esta tarjeta</span><span class="num">${money(st.loanDue)}</span></div><div><span>Total a pagar el ${fDateS(ds(st.nextPay))}</span><span class="num" style="color:var(--accent)">${money(st.payTotal+st.loanDue)}</span></div>`:""}
-      </div>`:`<div class="card-meta"><div><span>Saldo capturado (${fDateS(c.initialDate||todayS())})</span><span class="num">${money(+c.initialBalance||0)}</span></div><div><span>${isVales(c)?"Recargas":"Depósitos"}</span><span class="num">${money(st.dep)}</span></div><div><span>Gastos</span><span class="num">${money(st.spent)}</span></div>${st.paidOut?`<div><span>Pagos de tarjetas</span><span class="num">${money(st.paidOut)}</span></div>`:""}${st.loanOut?`<div><span>Pagos de préstamos</span><span class="num">${money(st.loanOut)}</span></div>`:""}${isVales(c)?(()=>{ const n=valesNext(c); return `<div><span>Próxima recarga</span><span class="num">${n?`${money(n.amount)} · ${fDateS(ds(n.date))}`:"—"}</span></div><div><span>Cuenta para tus pagos</span><span class="chip">no, solo compras</span></div><div style="grid-column:1/-1"><button type="button" class="btn sm" data-act="valesIn" data-id="${c.id}">Ya me llegó la recarga</button></div>`; })():`<div><span>Cuenta para tus pagos</span><span class="chip good">sí</span></div>`}</div>`}
+      </div>`:`<div class="card-meta"><div><span>Saldo capturado (${fDateS(c.initialDate||todayS())})</span><span class="num">${money(+c.initialBalance||0)}</span></div><div><span>${isVales(c)?"Recargas":"Entró (depósitos y transferencias)"}</span><span class="num">${money(st.dep)}</span></div><div><span>Gastos</span><span class="num">${money(st.spent)}</span></div>${st.paidOut?`<div><span>Salió (pagos y transferencias)</span><span class="num">${money(st.paidOut)}</span></div>`:""}${st.loanOut?`<div><span>Pagos de préstamos</span><span class="num">${money(st.loanOut)}</span></div>`:""}${isVales(c)?(()=>{ const n=valesNext(c); return `<div><span>Próxima recarga</span><span class="num">${n?`${money(n.amount)} · ${fDateS(ds(n.date))}`:"—"}</span></div><div><span>Cuenta para tus pagos</span><span class="chip">no, solo compras</span></div><div style="grid-column:1/-1"><button type="button" class="btn sm" data-act="valesIn" data-id="${c.id}">Ya me llegó la recarga</button></div>`; })():`<div><span>Cuenta para tus pagos</span><span class="chip good">sí</span></div>`}</div>`}
     </div>`;}).join("")}</div>`;
 }
 function cardDetail(id){
@@ -2235,7 +2240,7 @@ function cardDetail(id){
     ${pays.length?`<div class="list">${pays.map(p=>payRow(p,st)).join("")}</div>`:`<p class="muted">Sin pagos registrados.</p>`}`:accMovesHtml(c.id)}
     <h3>Fotos de los gastos (${photos.length})</h3>
     ${photos.length?`<div class="gallery">${photos.map(x=>`<figure><img src="${esc(photoSrc(x.p))}" data-act="zoom" alt="${esc(x.e.desc)}"><figcaption>${esc(x.e.desc||x.e.category)} · ${money(x.e.amount)}</figcaption></figure>`).join("")}</div>`:`<p class="muted">Cuando agregues fotos de tickets a los gastos de esta tarjeta, aparecerán aquí.</p>`}
-    <h3>Gastos (${st.exps.length})</h3>${expList(st.exps.slice().reverse().slice(0,30))}
+    <h3>Gastos (${st.exps.length})</h3>${!st.isCredit&&st.inRange?(()=>{ const nc=st.exps.filter(e=>!st.inRange(e)&&e.date>=ds(addDays(pd(c.initialDate||todayS()),-3))); return nc.length?`<div class="note warn small">${nc.length} gasto(s) de los días ${fDateS(ds(addDays(pd(c.initialDate||todayS()),-3)))} al ${fDateS(c.initialDate||todayS())} no se restan porque se registraron antes del saldo que pusiste (se toman como incluidos en él). <a href="#" data-act="countMoves" data-acc="${c.id}" data-ids="${nc.map(e=>e.id).join(",")}">Contarlos</a></div>`:""; })():""}${expList(st.exps.slice().reverse().slice(0,30))}
   `,`<div class="confirm" id="delZone"><button class="btn danger" data-act="askDelete" data-id="${c.id}">Borrar tarjeta</button></div>
      <div class="row"><button class="btn" data-act="editCard" data-id="${c.id}">Editar</button>${st.isCredit?`<button class="btn pri" data-act="newPay" data-card="${c.id}">Registrar pago</button>`:""}</div>`);
   attachDebitUpdate(c);
@@ -2391,7 +2396,10 @@ function priForm(){
 }
 function moneyNowForm(){
   const cs=all("card").filter(CASH_TYPES); const accs=all("account").filter(a=>accUsable(a)&&accAvailable(a,today())); const em=earmarks().byAcc;
-  const row=(key,name,sub,val)=>`<div class="spread" style="gap:10px"><div style="min-width:0"><b>${esc(name)}</b><div class="small muted">${sub}</div></div><input type="number" step="0.01" inputmode="decimal" class="mnIn" data-k="${key}" value="${r2(val)}" style="max-width:150px"></div>`;
+  const todayMoves=id=>{ const tS=todayS(); const hit=x=>x.date===tS; const ex=id==="cash"?all("exp").filter(e=>!e.cardId&&hit(e)):all("exp").filter(e=>e.cardId===id&&hit(e));
+    const mv=[...ex,...all("pay").filter(p=>(p.cardId===id||p.fromId===id)&&hit(p)),...all("loanpay").filter(p=>p.fromId===id&&hit(p)),...all("transfer").filter(p=>p.fromId===id&&hit(p))]; return mv; };
+  const row=(key,name,sub,val)=>{ const id=key==="cash"?"cash":key.startsWith("card:")?key.slice(5):""; const tm=id?todayMoves(id):[];
+    return `<div class="spread" style="gap:10px"><div style="min-width:0"><b>${esc(name)}</b><div class="small muted">${sub}</div></div><input type="number" step="0.01" inputmode="decimal" class="mnIn" data-k="${key}" value="${r2(val)}" style="max-width:150px"></div>${tm.length?`<label class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:-4px"><input type="checkbox" class="mnPend" data-k="${key}" data-ids="${tm.map(x=>x.id).join(",")}" style="margin:0;flex:0 0 auto"> <span>Mi banco todavía no refleja lo que registré hoy aquí (${tm.length} movimiento${tm.length===1?"":"s"})</span></label>`:""}`; };
   openDialog("Tu dinero de hoy",`
     <div class="note small">El plan parte de lo que tienes hoy. Si algo no coincide con lo que ves en tu banco, escribe el saldo real y guarda: desde ahí se siguen sumando y restando tus ingresos, gastos y pagos.</div>
     <div class="view" style="gap:12px">
@@ -2406,8 +2414,9 @@ function moneyNowForm(){
   $$(".mnIn").forEach(i=>i.oninput=tot); tot();
   $("#mnSave").onclick=async()=>{ let n=0;
     for(const i of $$(".mnIn")){ if(i.value==="") continue; const v=r2(+i.value||0); const k=i.dataset.k;
-      if(k==="cash"){ if(Math.abs(v-cashState().balance)>0.009){ await put({...settings(),id:"settings",kind:"settings",cash:v,cashDate:todayS(),cashSetAt:Date.now()}); n++; } }
-      else if(k.startsWith("card:")){ const c=get(k.slice(5)); if(c&&Math.abs(v-cardState(c).balance)>0.009){ await put({...c,initialBalance:v,initialDate:todayS(),balanceSetAt:Date.now()}); n++; } }
+      const pend=$(`.mnPend[data-k="${k}"]`); const pendIds=pend&&pend.checked?pend.dataset.ids.split(",").filter(Boolean):[];
+      if(k==="cash"){ if(Math.abs(v-cashState().balance)>0.009){ const st=settings(); await put({...st,id:"settings",kind:"settings",cash:v,cashDate:todayS(),cashSetAt:Date.now(),cashCountIds:pendIds.length?[...new Set([...(st.cashCountIds||[]),...pendIds])]:(st.cashCountIds||[])}); n++; } }
+      else if(k.startsWith("card:")){ const c=get(k.slice(5)); if(c&&Math.abs(v-cardState(c).balance)>0.009){ await put({...c,initialBalance:v,initialDate:todayS(),balanceSetAt:Date.now(),countIds:pendIds.length?[...new Set([...(c.countIds||[]),...pendIds])]:(c.countIds||[])}); n++; } }
       else if(k.startsWith("acc:")){ const a=get(k.slice(4)); if(a&&Math.abs(v-(+a.balance||0))>0.009){ await put({...a,balance:v,history:(a.history||[]).concat([{date:todayS(),amount:r2(v-(+a.balance||0)),type:"rendimiento"}])}); n++; } } }
     closeDialog(); toast(n?`Listo: actualicé ${n} saldo${n===1?"":"s"}; el plan ya parte de ahí`:"Sin cambios"); };
 }
@@ -3441,6 +3450,10 @@ document.addEventListener("click",async ev=>{
     case "openLoan": loanDetail(id); break;
     case "loanWant": loanWantForm(id); break;
     case "moneyMenu": moneyMenu(); break;
+    case "countMove": case "countMoves": { const acc=t.dataset.acc; const ids=(t.dataset.ids||id||"").split(",").filter(Boolean);
+      if(acc==="cash"){ const st=settings(); await put({...st,id:"settings",kind:"settings",cashCountIds:[...new Set([...(st.cashCountIds||[]),...ids])]}); }
+      else { const c=get(acc); if(c) await put({...c,countIds:[...new Set([...(c.countIds||[]),...ids])]}); }
+      toast(ids.length===1?"Listo: ya cuenta en el saldo":`Listo: ${ids.length} movimientos ya cuentan en el saldo`); if(acc==="cash"){ closeDialog(); } else cardDetail(acc); break; }
     case "inflowSrc": inflowForm(id,+t.dataset.i); break;
     case "editDep": depEditForm(id); break;
     case "accMenu": accountMenu(id); break;
