@@ -1,5 +1,5 @@
-// Service worker de Mi Oficina: guarda la app para abrirla sin internet y muestra los avisos (al tocarlos abre la app).
-const CACHE = "oficina-v1";
+// Service worker de Mi Agenda: guarda la app para abrirla sin internet y muestra los avisos (al tocarlos abre la app).
+const CACHE = "agenda-v2";
 const SHELL = ["./", "index.html", "app.js", "manifest.json", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {
@@ -31,9 +31,9 @@ self.addEventListener("fetch", (e) => {
 
 self.addEventListener("push", (e) => {
   let p = {};
-  try { p = e.data ? e.data.json() : {}; } catch (_) { p = { data: { title: "Mi Oficina", body: e.data ? e.data.text() : "" } }; }
+  try { p = e.data ? e.data.json() : {}; } catch (_) { p = { data: { title: "Mi Agenda", body: e.data ? e.data.text() : "" } }; }
   const d = p.data || {}; const n = p.notification || {};
-  e.waitUntil(self.registration.showNotification(d.title || n.title || "Mi Oficina", {
+  e.waitUntil(self.registration.showNotification(d.title || n.title || "Mi Agenda", {
     body: d.body || n.body || "", icon: "icon-192.png", badge: "icon-192.png", tag: d.tag || undefined,
     data: { url: d.url || "./" },
   }));

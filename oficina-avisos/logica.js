@@ -163,7 +163,7 @@ function digestDue(cfg, nowMs, { tz = DEFAULT_TZ, last = null } = {}) {
   return now.iso;
 }
 // Texto del resumen: lo que hay hoy. items = eventos de hoy [{title,time,allDay}], todos y reqs abiertos.
-function digestMessage({ today, items = [], todos = [], reqs = [] }) {
+function digestMessage({ today, items = [], todos = [], reqs = [], cumples = [] }) {
   const evs = items.slice().sort((a, b) => (toMin(a.time) ?? -1) - (toMin(b.time) ?? -1));
   const timed = evs.filter((e) => !e.allDay && toMin(e.time) != null);
   const tHoy = todos.filter((t) => !t.done && t.due === today).length;
@@ -174,6 +174,8 @@ function digestMessage({ today, items = [], todos = [], reqs = [] }) {
   if (evs.length) parts.push(`${evs.length} ${evs.length === 1 ? "evento" : "eventos"}${timed.length ? ` (el primero a las ${fTime(timed[0].time)}: ${timed[0].title || "evento"})` : ""}`);
   if (tHoy || tVen) parts.push([tHoy ? `${tHoy} ${tHoy === 1 ? "pendiente" : "pendientes"} para hoy` : "", tVen ? `${tVen} ${tVen === 1 ? "vencido" : "vencidos"}` : ""].filter(Boolean).join(", "));
   if (rHoy || rVen) parts.push([rHoy ? `${rHoy} ${rHoy === 1 ? "requisición" : "requisiciones"} por meter hoy` : "", rVen ? `${rVen} ${rVen === 1 ? "atrasada" : "atrasadas"}` : ""].filter(Boolean).join(", "));
+  const hoyCumplen = cumples.filter((c) => module.exports.cumpleOn(c, today)).map((c) => c.name).filter(Boolean);
+  if (hoyCumplen.length) parts.unshift(`Hoy cumple${hoyCumplen.length > 1 ? "n" : ""} años ${hoyCumplen.length > 1 ? hoyCumplen.slice(0, -1).join(", ") + " y " + hoyCumplen.at(-1) : hoyCumplen[0]}`);
   if (!parts.length) return null;
   return { title: `Tu día: ${fLong(today)}`, body: parts.join(" · ") };
 }
@@ -200,3 +202,36 @@ function todoDayReminder(t, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60
   return { key, title: "Pendiente para hoy", body: t.t || "Tienes un pendiente" };
 }
 module.exports.todoDayReminder = todoDayReminder;
+
+/* ---------- Cumpleaños ---------- */
+// Un cumpleaños: { name, dia, mes, anio? }. El 29 de febrero se celebra el 28 en los años que no son bisiestos.
+function cumpleDate(c, year) {
+  const m = Number(c && c.mes), d = Number(c && c.dia);
+  if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return null;
+  const dim = new Date(Date.UTC(year, m, 0)).getUTCDate();
+  return `${year}-${pad2(m)}-${pad2(Math.min(d, dim))}`;
+}
+const cumpleOn = (c, iso) => cumpleDate(c, Number(iso.slice(0, 4))) === iso;
+// Años que cumple en esa fecha (si se sabe el año de nacimiento).
+const cumpleAge = (c, iso) => { const y = Number(c && c.anio); return y > 1900 && y <= Number(iso.slice(0, 4)) ? Number(iso.slice(0, 4)) - y : null; };
+// Aviso un día antes y el mismo día, a la hora del resumen (hasta 4 h después).
+function cumpleReminder(c, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 } = {}) {
+  const now = parts(nowMs, tz);
+  if (now.min < dayMin || now.min >= dayMin + 4 * 60) return null;
+  const name = c.name || "alguien";
+  for (const [n, code] of [[0, "cumple0d"], [1, "cumple1d"]]) {
+    const iso = addDays(now.iso, n);
+    if (!cumpleOn(c, iso)) continue;
+    const key = `${iso}:${code}`;
+    if (sent[key]) return null;
+    const age = cumpleAge(c, iso);
+    return n === 0
+      ? { key, title: `Hoy es el cumpleaños de ${name}`, body: age ? `Cumple ${age} años. ¡No olvides felicitarle!` : "¡No olvides felicitarle!" }
+      : { key, title: `Mañana es el cumpleaños de ${name}`, body: age ? `Cumple ${age} años.` : "Para que vayas preparando algo." };
+  }
+  return null;
+}
+module.exports.cumpleDate = cumpleDate;
+module.exports.cumpleOn = cumpleOn;
+module.exports.cumpleAge = cumpleAge;
+module.exports.cumpleReminder = cumpleReminder;

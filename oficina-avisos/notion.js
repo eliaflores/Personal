@@ -1,5 +1,5 @@
 // Notion ↔ Mi Oficina (lo usa avisos.js en el mismo Action):
-// - De la app a Notion: cada evento del calendario se copia a la base de datos de Notion que elegiste en Ajustes.
+// - De la app a Notion: cada evento de trabajo del calendario se copia a la base de datos de Notion que elegiste en Ajustes.
 //   Si lo cambias en la app se actualiza en Notion, y si lo borras se archiva allá.
 // - De Notion a la app: lo que agregues directo en esa base (con fecha) aparece en el calendario de la app.
 // Solo se tocan en Notion las páginas que creó esta sincronización (las que tienen "ID app").
@@ -120,6 +120,15 @@ async function syncUser({ notion, prof, tz, now = Date.now(), appUrl = "", uid =
   for (const e of store.repeating) todo.set(e.id, e);
   for (const e of todo.values()) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date || "")) continue;
+    // Lo personal no va a la base del trabajo; si ya se había copiado, se archiva allá.
+    if (e.space === "personal") {
+      if (e.notionId) {
+        try { await notion("PATCH", `/pages/${e.notionId}`, { archived: true }); stats.archivados++; }
+        catch (err) { if (err.status !== 404 && err.code !== "object_not_found" && err.code !== "validation_error") throw err; }
+        await store.saveEvent(e.id, { notionId: "", notionDb: "", notionAt: 0, notionOcc: "" });
+      }
+      continue;
+    }
     const occ = (e.repeat || "no") !== "no" ? nextStart(e, today) || e.date : e.date;
     const same = e.notionId && e.notionDb === dbId && e.notionAt === (e.updatedAt || 0) && e.notionOcc === occ;
     if (same) continue;

@@ -1,4 +1,4 @@
-// Pruebas de Mi Oficina (sin Firebase ni internet):  node oficina-avisos/pruebas.js
+// Pruebas de Mi Agenda (sin Firebase ni internet):  node oficina-avisos/pruebas.js
 const L = require("./logica");
 const ICS = require("./ics");
 const N = require("./notion");
@@ -189,6 +189,32 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   const p3 = await A.publish({ token: "t", ics: "BEGIN:VCALENDAR\r\nX:1\r\nEND:VCALENDAR", feed: p1, fetchImpl: fakeFetch });
   ok(p3 && gcalls[1][0] === "PATCH", "actualiza el gist cuando cambia");
 
-  console.log(f ? `${f} de ${n} pruebas fallaron` : `Las ${n} pruebas de Mi Oficina pasaron.`);
+  /* ---------- Cumpleaños ---------- */
+  const mama = { name: "Mamá", dia: 8, mes: 12, anio: 1966 };
+  ok(L.cumpleOn(mama, "2026-12-08") && !L.cumpleOn(mama, "2026-12-09"), "cumpleaños cada año");
+  eq(L.cumpleDate({ dia: 29, mes: 2 }, 2027), "2027-02-28", "29 de febrero en año no bisiesto");
+  eq(L.cumpleDate({ dia: 29, mes: 2 }, 2028), "2028-02-29", "29 de febrero en año bisiesto");
+  let cr = L.cumpleReminder(mama, at("2026-12-07", "08:10"), { tz: TZ });
+  ok(cr && /^Mañana es el cumpleaños de Mamá$/.test(cr.title) && /60 años/.test(cr.body), "aviso un día antes: " + JSON.stringify(cr));
+  cr = L.cumpleReminder(mama, at("2026-12-08", "08:10"), { tz: TZ });
+  ok(cr && /^Hoy es el cumpleaños de Mamá$/.test(cr.title), "aviso el mismo día");
+  ok(!L.cumpleReminder(mama, at("2026-12-08", "08:10"), { tz: TZ, sent: { [cr.key]: "x" } }), "no repite el aviso");
+  ok(!L.cumpleReminder(mama, at("2026-12-08", "07:00"), { tz: TZ }), "no antes de la hora del resumen");
+  const dc = L.digestMessage({ today: "2026-12-08", cumples: [mama, { name: "Ana", dia: 8, mes: 12 }] });
+  ok(dc && /Hoy cumplen años Mamá y Ana/.test(dc.body), "el resumen dice quién cumple años: " + (dc && dc.body));
+  const fc = ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 10, 30), cumples: [{ id: "c1", ...mama }, { id: "c2", name: "Leo", dia: 29, mes: 2 }] });
+  const bc = ICS.expand(ICS.parseICS(fc), { fromIso: "2026-12-01", toIso: "2028-03-31", tz: TZ });
+  eq(bc.filter((e) => e.title === "Cumpleaños de Mamá").map((e) => e.date), ["2026-12-08", "2027-12-08"], "cumpleaños en el calendario para Apple, cada año");
+  eq(bc.filter((e) => e.title === "Cumpleaños de Leo").map((e) => e.date), ["2027-02-28", "2028-02-29"], "29 de febrero en el calendario para Apple");
+  // Lo personal no va a Notion (y si ya estaba, se archiva)
+  const c2 = [], saved2 = {};
+  await N.syncUser({ notion: async (m, pth, body) => { c2.push([m, pth, body]); if (m === "GET") return { properties: { Nombre: { type: "title" }, Fecha: { type: "date" }, "ID app": { type: "rich_text" } } }; if (pth.endsWith("/query")) return { results: [] }; return { id: "x" }; },
+    tz: TZ, uid: "u1", prof: { notion: { db: "4214949b7d6c81bc96b6efd04e26a90b" } }, now: at("2026-11-26", "12:00"),
+    store: { changed: [{ id: "p1", title: "Dentista", date: "2026-11-28", space: "personal", updatedAt: 9 }, { id: "p2", title: "Gym", date: "2026-11-28", space: "personal", notionId: "pg-gym", updatedAt: 9 }], repeating: [], tombstones: [],
+      saveEvent: async (id, patch) => (saved2[id] = patch), dropTombstone: async () => {}, saveImported: async () => {} } });
+  ok(!c2.some((c) => c[1] === "/pages" && c[0] === "POST"), "lo personal no se crea en Notion");
+  ok(c2.some((c) => c[1] === "/pages/pg-gym" && c[2].archived) && saved2.p2 && saved2.p2.notionId === "", "lo que pasó a personal se archiva en Notion");
+
+  console.log(f ? `${f} de ${n} pruebas fallaron` : `Las ${n} pruebas de Mi Agenda pasaron.`);
   process.exit(f ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
