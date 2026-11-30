@@ -285,7 +285,7 @@ function vtimezone(tz, nowMs) {
 const RRULE_OF = { laborables: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", semanal: "FREQ=WEEKLY", mensual: "FREQ=MONTHLY", anual: "FREQ=YEARLY" };
 
 // events/todos/reqs: lo de la app. Devuelve el texto .ics (CRLF).
-function buildICS({ name = "Mi Oficina", tz = DEFAULT_TZ, events = [], todos = [], reqs = [], appUrl = "", nowMs = Date.now() }) {
+function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = [], reqs = [], cumples = [], appUrl = "", nowMs = Date.now() }) {
   const stamp = utcStamp(nowMs);
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mi Oficina//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     `X-WR-CALNAME:${escText(name)}`, `X-WR-TIMEZONE:${tz}`, "REFRESH-INTERVAL;VALUE=DURATION:PT30M", "X-PUBLISHED-TTL:PT30M"];
@@ -330,6 +330,18 @@ function buildICS({ name = "Mi Oficina", tz = DEFAULT_TZ, events = [], todos = [
     const desc = [r.qty ? `Cantidad: ${r.qty} ${r.unit || ""}`.trim() : "", r.prov ? `Proveedor: ${r.prov}` : "", r.note || ""].filter(Boolean).join("\n");
     if (desc) extra.push(`DESCRIPTION:${escText(desc)}`);
     ev(`r-${r.id}@mi-oficina`, `Meter requisición: ${r.t || ""}`, extra);
+  }
+  // Cumpleaños: todo el día, cada año (el 29 de febrero sale el último día de febrero)
+  const y0 = new Date(nowMs).getUTCFullYear() - 1;
+  for (const c of cumples) {
+    const m = Number(c.mes), d = Number(c.dia);
+    if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31) || !c.name) continue;
+    const feb29 = m === 2 && d === 29;
+    const start = `${y0}-${pad2(m)}-${pad2(feb29 ? 28 : d)}`;
+    const extra = [`DTSTART;VALUE=DATE:${dateVal(start)}`, `DTEND;VALUE=DATE:${dateVal(addDays(start, 1))}`,
+      feb29 ? "RRULE:FREQ=YEARLY;BYMONTH=2;BYMONTHDAY=-1" : "RRULE:FREQ=YEARLY", "TRANSP:TRANSPARENT"];
+    if (c.note) extra.push(`DESCRIPTION:${escText(c.note)}`);
+    ev(`c-${c.id}@mi-agenda`, `Cumpleaños de ${c.name}`, extra);
   }
   if (needTz) L.push(...vtimezone(tz, nowMs));
   L.push(...body, "END:VCALENDAR");

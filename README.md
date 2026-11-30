@@ -103,35 +103,37 @@ Se entra con Google o con correo y contraseña, o se puede probar sin cuenta (el
 
 `node aleman/pruebas.mjs` revisa el motor y todo el contenido (más de 29 000 comprobaciones: que cada ejercicio generado acepte su respuesta correcta, conjugaciones, FSRS, etc.) y `node aleman-avisos/pruebas.js` la lógica del recordatorio.
 
-## Mi Oficina
+## Mi Agenda
 
-App aparte (carpeta [`oficina/`](oficina/)) para el trabajo, pensada para el cel y para la compu. Se ve como un pizarrón de corcho con post-its (de noche, o con el tema *Pizarrón*, se vuelve pizarrón verde con letras de gis):
+App aparte (carpeta [`oficina/`](oficina/), antes se llamaba Mi Oficina) que organiza el trabajo y el día a día, en el cel y en la compu. Es minimalista: blanco y negro con un solo acento rojo (hoy, urgente, vencido y cumpleaños de hoy), títulos en Newsreader y texto en Libre Franklin; los colores de áreas y calendarios salen solo como puntitos. Tiene tema claro, oscuro o automático.
 
-- **Inicio (todo en una pantalla):** saludo con el resumen del día, cuatro post-its con lo más importante (eventos de hoy, pendientes, vencidos y requisiciones por meter), la semana con lo que hay cada día, la agenda de hoy en una ficha rayada, tus pendientes como post-its (con uno en blanco para anotar rápido) y la tabla con clip de las requisiciones por meter.
-- **Pestañas por área:** *Calendario*, *Pendientes*, *Requisiciones* y *Ajustes*. En la compu son pestañas de folder arriba del corcho; en el cel, la barra de abajo y un botón rojo para agregar.
-- **Calendario:** vista de mes (calendario de pared) y de agenda. Cada evento tiene fecha, hora o todo el día (o varios días), lugar, link de la junta, área, notas, avisos (15 min, 30 min, 1 h o 1 día antes) y se puede repetir (entre semana, cada semana, mes o año). También salen ahí los pendientes y las requisiciones con fecha, y los eventos de tus calendarios de Apple, Google y Notion (se pueden ocultar por fuente). Cada evento tiene botón para Google Calendar y para descargarlo a Apple (.ics).
-- **Pendientes:** post-its de colores con fecha, hora (te avisa 30 min antes), urgente, área y notas. Filtros por *Para hoy*, *Esta semana*, *Sin fecha* y *Hechos*, y por área. Se tachan con el círculo.
-- **Requisiciones:** qué se pide, cantidad, proveedor, monto, área o centro de costos, para cuándo hay que meterla, link (cotización o sistema) y notas. Pasan por *Por meter → Metida (con folio) → Autorizada → Recibida* con un botón, y cada paso pone su sello; las rechazadas regresan a *Por meter*. En la compu se ven en cuatro bandejas.
-- **Áreas:** en *Ajustes* se crean las tuyas (nombre y color) para separar pendientes, requisiciones y eventos.
-- **Colores por palabra:** los eventos cuyo nombre diga “comida” salen en naranja y los que digan “actividad”, en morado (también los de Notion y Apple). En *Ajustes → Colores por palabra* se cambian las palabras y el color, o se agregan más.
-- **Atajos:** en Android, al dejar presionado el ícono salen *Nuevo pendiente*, *Nuevo evento* y *Nueva requisición* (también sirven los links `oficina/?nuevo=pendiente`, `?nuevo=evento` y `?nuevo=requisicion`).
+- **Inicio:** la fecha, una barra con los **cumpleaños del mes** y dos tarjetas, **Trabajo** y **Personal**, con lo de hoy, los pendientes (con un renglón para agregar rápido) y, en Trabajo, las requisiciones por meter.
+- **Trabajo:** *Calendario*, *Pendientes* y *Requisiciones*.
+- **Personal:** *Calendario*, *Pendientes* y *Cumpleaños*.
+- **Calendario:** vista de mes y de agenda, solo con lo de ese espacio. Cada evento tiene fecha, hora o todo el día (o varios días), lugar, link de la junta, área, notas, avisos (15 min, 30 min, 1 h o 1 día antes) y se puede repetir (entre semana, cada semana, mes o año). También salen los pendientes con fecha, las requisiciones (en Trabajo), los cumpleaños (en Personal) y los calendarios de Apple, Google y Notion de ese espacio; cada fuente se puede ocultar. Cada evento tiene botón para Google Calendar y para descargarlo a Apple (.ics).
+- **Pendientes:** con fecha, hora (te avisa 30 min antes), urgente, área y notas, agrupados en *Vencidos*, *Hoy*, *Próximos* y *Sin fecha*. Filtros por *Para hoy*, *Esta semana*, *Sin fecha*, *Hechos* y por área.
+- **Requisiciones:** qué se pide, cantidad, proveedor, monto, área o centro de costos, para cuándo meterla, link y notas. Pasan por *Por meter → Metida (con folio) → Autorizada → Recibida* con la casilla; las rechazadas regresan a *Por meter*.
+- **Cumpleaños:** nombre, día, mes, año (opcional, para saber cuántos cumple) y notas. Se repiten cada año, salen en la barra de Inicio y en el calendario personal, y avisan un día antes y el mismo día. Con *Pegar varios* se agregan muchos de una vez, uno por renglón (`Mamá 8/12/1966`, `Ana - 21 de diciembre`, `15 ene Luis`).
+- **Áreas:** cada espacio tiene las suyas (nombre y color), en *Ajustes*.
+- **Colores por palabra:** los eventos cuyo nombre diga “comida” salen en naranja y los que digan “actividad”, en morado (también los de Notion y Apple). En *Ajustes → Colores por palabra* se cambian o se agregan más.
+- **Atajos:** en Android, al dejar presionado el ícono salen *Pendiente de trabajo*, *Pendiente personal*, *Nuevo evento* y *Nuevo cumpleaños* (o con los links `oficina/?nuevo=pendiente`, `personal`, `evento`, `requisicion` y `cumple`).
 - **Demo:** en la pantalla de entrada, *Ver la demo sin cuenta* la muestra con datos de ejemplo (se guardan solo en ese dispositivo).
-- **Para agregar más secciones:** en [`oficina/app.js`](oficina/app.js) se suma una entrada a `TABS` con su función de vista.
+- **Para agregar más secciones:** en [`oficina/app.js`](oficina/app.js) se suma una entrada a `SUBS` (en Trabajo o Personal) con su función de vista.
 
-Usa el mismo proyecto de Firebase e inicio de sesión con Google, pero guarda todo en su propia colección (`oficina/{uid}`), separada de las otras apps; cada quien solo ve lo suyo.
+Usa el mismo proyecto de Firebase e inicio de sesión con Google, pero guarda todo en su propia colección (`oficina/{uid}`: `eventos`, `pendientes`, `requis`, `cumples`, `externos`, `avisos`), separada de las otras apps; cada quien solo ve lo suyo. Lo que ya existía antes de los dos espacios cuenta como Trabajo.
 
 ### Avisos al cel, calendarios y Notion
 
-Lo hace el Action [`Mi Oficina - avisos, calendarios y Notion`](.github/workflows/oficina-avisos.yml) cada 15 minutos con [`oficina-avisos/`](oficina-avisos/). Usa el mismo secreto `FIREBASE_SERVICE_ACCOUNT` y no imprime nombres, títulos, links ni fechas en sus registros, porque el repo es público.
+Lo hace el Action [`Mi Agenda - avisos, calendarios y Notion`](.github/workflows/oficina-avisos.yml) con [`oficina-avisos/`](oficina-avisos/). Usa el mismo secreto `FIREBASE_SERVICE_ACCOUNT` y no imprime nombres, títulos, links ni fechas en sus registros, porque el repo es público. Está programado cada 15 minutos, pero GitHub puede tardar horas en correr las tareas programadas; para correrlo al momento: Actions → *Mi Agenda - avisos, calendarios y Notion* → **Run workflow**.
 
-- **Avisos:** resumen del día a la hora y en los días que elijas (por omisión 8:00 de lunes a viernes: “3 eventos (el primero a las 9:30 am: Junta) · 2 pendientes para hoy, 1 vencido · 1 requisición por meter hoy”), los avisos de cada evento, los pendientes con hora y las requisiciones un día antes de su fecha. Todo se apaga o prende en *Ajustes → Avisos al cel*.
-- **Calendarios de Apple / Google / Outlook → la app:** en *Ajustes* pegas el link del calendario (el *Calendario público* de iCloud, la *dirección secreta en formato iCal* de Google o el ICS de Outlook). El Action lo lee, entiende las repeticiones, excepciones y zonas horarias, y guarda de 30 días atrás a 6 meses adelante en `oficina/{uid}/externos`.
-- **Notion ↔ la app:** en *Ajustes* pegas el link de una base de datos de Notion. Lo que agendas en la app se copia a esa base (y se actualiza o se archiva si lo cambias o lo borras), y lo que agregues con fecha directo en la base aparece en el calendario de la app. Si a la base le faltan columnas, el Action las agrega (*ID app*, *Lugar*, *Notas*, *Área*, *Abrir en la app*). Usa su propia llave, el secreto `NOTION_TOKEN_OFICINA`; si no existe, usa la de Nuestros Planes (`NOTION_TOKEN`). Cada app solo lee y escribe en su propia base, aunque compartan llave.
-- **La app → Apple Calendar (opcional):** con *Ajustes → Ver Mi Oficina en Apple Calendar* se publica un calendario con tus eventos, pendientes y requisiciones con fecha, como un gist secreto de GitHub, y te da el link `webcal://` para suscribirte desde el iPhone, la Mac o Google. Se actualiza cuando algo cambia. Si lo apagas, el gist se borra.
+- **Avisos:** resumen del día a la hora y en los días que elijas (por omisión 8:00 de lunes a viernes: “Hoy cumple años Mamá · 3 eventos (el primero a las 9:30 am: Junta) · 2 pendientes para hoy, 1 vencido · 1 requisición por meter hoy”), los avisos de cada evento, los pendientes con hora, las requisiciones un día antes y los cumpleaños un día antes y el mismo día. Todo se apaga o prende en *Ajustes → Avisos al cel*.
+- **Calendarios de Apple / Google / Outlook → la app:** en *Ajustes* pegas el link del calendario (el *Calendario público* de iCloud, la *dirección secreta en formato iCal* de Google o el ICS de Outlook) y eliges si va a Trabajo o a Personal. El Action lo lee, entiende las repeticiones, excepciones y zonas horarias, y guarda de 30 días atrás a 6 meses adelante en `oficina/{uid}/externos`.
+- **Notion ↔ Trabajo:** en *Ajustes* pegas el link de una base de datos de Notion. Los eventos de **trabajo** se copian a esa base (y se actualizan o se archivan si los cambias o los borras), y lo que agregues con fecha directo en la base aparece en el calendario de trabajo. **Lo personal no se manda a Notion**; si un evento pasa de Trabajo a Personal, se archiva allá. Si a la base le faltan columnas, el Action las agrega (*ID app*, *Lugar*, *Notas*, *Área*, *Abrir en la app*). Usa su propia llave, el secreto `NOTION_TOKEN_OFICINA`; si no existe, usa la de Nuestros Planes (`NOTION_TOKEN`). Cada app solo lee y escribe en su propia base, aunque compartan llave.
+- **La app → Apple Calendar (opcional):** con *Ajustes → Ver Mi Agenda en Apple Calendar* se publica un calendario con tus eventos, pendientes con fecha, requisiciones y cumpleaños (que se repiten cada año), como un gist secreto de GitHub, y te da el link `webcal://` para suscribirte desde el iPhone, la Mac o Google. Se actualiza cuando algo cambia. Si lo apagas, el gist se borra.
 
 ### Configuración
 
-1. **Firestore Database → Rules**: pega todo el contenido de [`firestore.rules`](firestore.rules) (ahora también trae las reglas de `oficina`) y publica.
+1. **Firestore Database → Rules**: pega todo el contenido de [`firestore.rules`](firestore.rules) (trae las reglas de `oficina`) y publica.
 2. Abre `https://eliaflores.github.io/Personal/oficina/` y entra con Google. Para tenerla como app en el cel: en Safari, Compartir → Agregar a inicio; en Chrome, menú → Instalar app.
 3. En cada dispositivo: *Ajustes → Avisos al cel → Activar* (en iPhone, desde la app agregada a inicio).
 4. **Notion** (opcional):
@@ -141,9 +143,8 @@ Lo hace el Action [`Mi Oficina - avisos, calendarios y Notion`](.github/workflow
 5. **Calendario para Apple** (opcional):
    1. En GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → *Generate new token*, con **Account permissions → Gists: Read and write** (nada más).
    2. En este repo: Settings → Secrets and variables → Actions → **New repository secret**: `GIST_TOKEN` con ese token, y `OFICINA_CORREOS` con tu correo de Google (así nadie más puede crear calendarios con tu cuenta).
-   3. En la app, *Ajustes → Ver Mi Oficina en Apple Calendar* → prende *Publicar mi calendario*. En máx. 15 min aparece el link para suscribirte.
-6. Para probarlo todo de una vez: Actions → *Mi Oficina - avisos, calendarios y Notion* → **Run workflow**.
+   3. En la app, *Ajustes → Ver Mi Agenda en Apple Calendar* → prende *Publicar mi calendario*.
 
 ### Pruebas
 
-`node oficina-avisos/pruebas.js` revisa los avisos (zonas horarias, repeticiones, resumen del día), la lectura de calendarios .ics (zonas, repeticiones, excepciones, eventos movidos), la sincronización con Notion y el calendario para Apple, sin Firebase ni internet. El Action las corre antes de mandar nada.
+`node oficina-avisos/pruebas.js` revisa los avisos (zonas horarias, repeticiones, resumen del día, cumpleaños), la lectura de calendarios .ics (zonas, repeticiones, excepciones, eventos movidos), la sincronización con Notion (y que lo personal no se mande) y el calendario para Apple, sin Firebase ni internet. El Action las corre antes de mandar nada.
