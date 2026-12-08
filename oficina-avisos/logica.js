@@ -34,16 +34,25 @@ const REPEATS = ["laborables", "semanal", "mensual", "anual"];
 const isTimed = (e) => !e.allDay && toMin(e.time) != null;
 
 // Siguiente fecha (>= from) en que hay una ocurrencia del evento.
+// "Cada semana" puede ser en varios días (dias: [4, 6] = jueves y sábado; 0 = domingo). exdates: fechas quitadas de la serie.
+const weekDays = (e) => { const ds = Array.isArray(e.dias) ? e.dias.map(Number).filter((n) => n >= 0 && n <= 6) : []; return ds.length ? ds : [dowOf(e.date)]; };
+const exOf = (e) => (e && (e.repeat || "no") !== "no" && Array.isArray(e.exdates) ? e.exdates : []);
 function nextStart(e, from) {
+  let d = nextRaw(e, from);
+  const ex = exOf(e);
+  for (let k = 0; d && ex.length && ex.includes(d) && k < 500; k++) d = nextRaw(e, addDays(d, 1));
+  return d;
+}
+function nextRaw(e, from) {
   if (!e || !ISO.test(e.date || "")) return null;
   const rep = e.repeat || "no";
+  if (rep === "semanal") { const ds = weekDays(e); let d = from < e.date ? e.date : from; for (let k = 0; k < 7; k++) { if (ds.includes(dowOf(d))) return d; d = addDays(d, 1); } return null; }
   if (from <= e.date) {
     if (rep === "laborables") { let d = e.date; for (let k = 0; k < 7; k++) { const w = dowOf(d); if (w >= 1 && w <= 5) return d; d = addDays(d, 1); } }
     return e.date;
   }
   if (rep === "no") return null;
   if (rep === "laborables") { let d = from; for (let k = 0; k < 7; k++) { const w = dowOf(d); if (w >= 1 && w <= 5) return d; d = addDays(d, 1); } return null; }
-  if (rep === "semanal") return addDays(e.date, Math.ceil((dayNum(from) - dayNum(e.date)) / 7) * 7);
   const [, m, d] = e.date.split("-").map(Number);
   let [Y, M] = from.split("-").map(Number);
   for (let k = 0; k < 60; k++) {
@@ -167,7 +176,7 @@ function pruneSent(sent, today) {
 
 module.exports = {
   DEFAULT_TZ, DEFAULT_REMIND, REPEATS, validTz, parts, toMs, addDays, dayNum, dowOf, toMin, minToTime, pad2,
-  nextStart, occursOn, dueReminders, eventMessage, todoReminder, digestDue, digestMessage, pruneSent, fTime,
+  nextStart, nextRaw, weekDays, occursOn, dueReminders, eventMessage, todoReminder, digestDue, digestMessage, pruneSent, fTime,
 };
 
 // Sin resumen del día: los pendientes de hoy sin hora se avisan uno por uno a la hora del resumen.

@@ -172,7 +172,7 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(allDay.allDay && allDay.endDate === "2026-12-03", "página de Notion de varios días");
   ok(addCols && addCols[2].properties.Calendario && addCols[2].properties.Calendario.select.options.map((o) => o.name).join() === "Trabajo,Personal", "agrega la columna Calendario (Trabajo / Personal)");
   ok(created && created[2].properties.Calendario.select.name === "Trabajo", "lo de trabajo se manda con Calendario = Trabajo");
-  ok(imported[0].cat === "trabajo", "lo de Notion sin Calendario va a Trabajo (por omisión)");
+  ok(imported[0].cat === "personal", "lo de Notion sin Calendario va a Personal (por omisión)");
   const pg = (sel) => ({ id: "p", properties: { T: { title: [{ plain_text: "Desayuno" }] }, F: { date: { start: "2026-12-09" } }, Calendario: { select: sel ? { name: sel } : null } } });
   const sch = { title: "T", date: "F", cal: "Calendario" };
   ok(N.pageToEvent(pg("Personal"), sch, TZ).cat === "personal", "Calendario = Personal → Personal");
@@ -232,6 +232,28 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(!L.phaseReminders({ ...mudanza, fases: [{ id: "x", t: "Sin fecha" }] }, at("2026-12-10", "09:35"), { tz: TZ }).length, "fase sin fecha no avisa");
   const fph = ICS.expand(ICS.parseICS(ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [{ id: "m1", ...mudanza }] })), { fromIso: "2026-12-01", toIso: "2026-12-31", tz: TZ });
   ok(fph.find((e) => e.title === "Mudanza · Empacar" && e.time === "10:00" && e.endTime === "12:00") && fph.find((e) => e.title === "Mudanza · Limpieza" && e.allDay) && !fph.find((e) => e.title === "Mudanza · Camión"), "las fases salen en el calendario para Apple (las hechas no)");
+
+  /* ---------- Repeticiones: varios días y fechas quitadas ---------- */
+  const juSa = { title: "Pilates", date: "2026-12-08", time: "08:00", repeat: "semanal", dias: [4, 6] };   // empieza en martes
+  const occs = []; for (let d = "2026-12-01"; d <= "2026-12-20"; d = L.addDays(d, 1)) if (L.occursOn(juSa, d)) occs.push(d);
+  eq(occs, ["2026-12-10", "2026-12-12", "2026-12-17", "2026-12-19"], "cada semana jueves y sábado");
+  eq(L.nextStart(juSa, "2026-12-08"), "2026-12-10", "la primera es el jueves");
+  const sinUno = { ...juSa, exdates: ["2026-12-12"] };
+  ok(!L.occursOn(sinUno, "2026-12-12") && L.occursOn(sinUno, "2026-12-10") && L.occursOn(sinUno, "2026-12-19"), "quitar solo un día no borra la serie");
+  eq(L.nextStart(sinUno, "2026-12-11"), "2026-12-17", "la siguiente se salta la fecha quitada");
+  const semanal = { title: "Junta", date: "2026-12-01", time: "11:00", repeat: "semanal" };
+  eq([L.nextStart(semanal, "2026-12-02"), L.nextStart({ ...semanal, exdates: ["2026-12-08"] }, "2026-12-02")], ["2026-12-08", "2026-12-15"], "semanal de siempre, y sin la fecha quitada");
+  ok(L.occursOn({ ...semanal, repeat: "no", exdates: ["2026-12-01"] }, "2026-12-01"), "exdates no afecta a las que no se repiten");
+  eq(L.nextStart({ title: "Pago", date: "2026-01-15", repeat: "mensual", exdates: ["2026-12-15"] }, "2026-12-01"), "2027-01-15", "mensual sin la fecha quitada");
+  const avJ = L.dueReminders({ ...sinUno, remind: ["30m"] }, at("2026-12-12", "07:35"), { tz: TZ });
+  ok(!avJ.length, "no avisa en la fecha quitada");
+  ok(L.dueReminders({ ...juSa, remind: ["30m"] }, at("2026-12-12", "07:35"), { tz: TZ }).length === 1, "sí avisa el sábado de la serie");
+  const fJ = ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [{ id: "p1", ...sinUno }] });
+  ok(/RRULE:FREQ=WEEKLY;BYDAY=TH,SA/.test(fJ) && /DTSTART;TZID=America\/Mexico_City:20261210T080000/.test(fJ) && /EXDATE;TZID=America\/Mexico_City:20261212T080000/.test(fJ), "calendario para Apple: jueves y sábado, sin la fecha quitada");
+  const bJ = ICS.expand(ICS.parseICS(fJ), { fromIso: "2026-12-01", toIso: "2026-12-20", tz: TZ }).map((x) => x.date);
+  eq(bJ, ["2026-12-10", "2026-12-17", "2026-12-19"], "ida y vuelta del calendario para Apple");
+  const PL = require("../planes-avisos/logica");
+  eq(PL.nextStart({ date: "2026-12-03", repeat: "semanal", exdates: ["2026-12-10"] }, "2026-12-04"), "2026-12-17", "Nuestros Planes también se salta la fecha quitada");
 
   /* ---------- Actividades listas ---------- */
   ok(L.evDoneOn({ done: true }, "2026-12-08") && !L.evDoneOn({ done: false }, "2026-12-08"), "actividad lista");

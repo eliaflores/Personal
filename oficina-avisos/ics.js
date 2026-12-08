@@ -2,7 +2,7 @@
 // - parseICS / expand: lee el calendario público de Apple (iCloud), la dirección secreta de Google o el de Outlook,
 //   y saca los eventos de unas semanas atrás a unos meses adelante, ya en la zona horaria de la persona.
 // - buildICS: arma el calendario de Mi Oficina para suscribirse desde Apple Calendar (o Google, Outlook…).
-const { parts, toMs, addDays, dayNum, dowOf, toMin, pad2, validTz, DEFAULT_TZ } = require("./logica");
+const { parts, toMs, addDays, dayNum, dowOf, toMin, pad2, validTz, DEFAULT_TZ, nextRaw, weekDays } = require("./logica");
 
 // Algunos calendarios (Outlook) usan nombres de zona de Windows.
 const WIN_TZ = {
@@ -282,6 +282,7 @@ function vtimezone(tz, nowMs) {
   return L;
 }
 
+const BYDAY = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
 const RRULE_OF = { laborables: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", semanal: "FREQ=WEEKLY", mensual: "FREQ=MONTHLY", anual: "FREQ=YEARLY" };
 
 // events/todos/cumples: lo de la app. Devuelve el texto .ics (CRLF).
@@ -295,16 +296,22 @@ function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = []
   for (const e of events) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(e.date || "")) continue;
     const extra = [];
-    const rep = RRULE_OF[e.repeat] || null;
+    let rep = RRULE_OF[e.repeat] || null;
+    if (e.repeat === "semanal") rep = `FREQ=WEEKLY;BYDAY=${weekDays(e).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((n) => BYDAY[n]).join(",")}`;
+    // En las que se repiten, el inicio es la primera fecha real de la serie (así lo pide el formato).
+    const d0 = rep ? nextRaw(e, e.date) || e.date : e.date;
+    const ex = rep && Array.isArray(e.exdates) ? e.exdates.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) : [];
     const s = toMin(e.time);
     if (e.allDay || s == null) {
-      const end = e.endDate && e.endDate > e.date && !rep ? e.endDate : e.date;
-      extra.push(`DTSTART;VALUE=DATE:${dateVal(e.date)}`, `DTEND;VALUE=DATE:${dateVal(addDays(end, 1))}`);
+      const end = e.endDate && e.endDate > e.date && !rep ? e.endDate : d0;
+      extra.push(`DTSTART;VALUE=DATE:${dateVal(d0)}`, `DTEND;VALUE=DATE:${dateVal(addDays(end, 1))}`);
+      if (ex.length) extra.push(`EXDATE;VALUE=DATE:${ex.map(dateVal).join(",")}`);
     } else {
       let en = toMin(e.endTime);
       if (en == null || en <= s) en = Math.min(s + 60, 23 * 60 + 59);
-      if (rep) { needTz = true; extra.push(`DTSTART;TZID=${tz}:${localStamp(e.date, s)}`, `DTEND;TZID=${tz}:${localStamp(e.date, en)}`); }
+      if (rep) { needTz = true; extra.push(`DTSTART;TZID=${tz}:${localStamp(d0, s)}`, `DTEND;TZID=${tz}:${localStamp(d0, en)}`); }
       else extra.push(`DTSTART:${utcStamp(toMs(e.date, s, tz))}`, `DTEND:${utcStamp(toMs(e.date, en, tz))}`);
+      if (ex.length) extra.push(`EXDATE;TZID=${tz}:${ex.map((x) => localStamp(x, s)).join(",")}`);
     }
     if (rep) extra.push(`RRULE:${rep}`);
     if (e.place) extra.push(`LOCATION:${escText(e.place)}`);
