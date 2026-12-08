@@ -107,11 +107,12 @@ Se entra con Google o con correo y contraseña, o se puede probar sin cuenta (el
 
 App aparte (carpeta [`oficina/`](oficina/), antes se llamaba Mi Oficina) con **un calendario principal por mes** donde está todo junto, con filtros por color:
 
-- **Trabajo** en azul, **Personal** en verde y tu **calendario de pareja** en naranja (lleva el nombre de tu pareja, tomado de Nuestros Planes). Los botones de arriba prenden o apagan cada uno, y abajo hay *También ver: Pendientes, Requisiciones, Cumpleaños*.
+- **Trabajo** en azul, **Personal** en morado y tu **calendario de pareja** en naranja (lleva el nombre de tu pareja, tomado de Nuestros Planes). Los botones de arriba prenden o apagan cada uno, y abajo hay *También ver: Pendientes, Requisiciones, Cumpleaños*.
 - **Actividades:** cada una tiene categoría, fecha, hora y **duración** (15 min a 4 h, u “Otra” con hora de fin) o todo el día (o varios días), lugar, link, notas, **avisos** (15 min, 30 min, 1 h o 1 día antes) y se puede repetir (entre semana, cada semana, mes o año).
 - **Fases:** cada actividad se puede **desglosar en fases**, cada una con su fecha, hora y duración. Salen en el calendario en su día (con línea punteada), avisan igual que su actividad y se van tachando; la actividad muestra cuántas lleva (“1 de 3”).
 - **Calendario de pareja:** los eventos de [Nuestros Planes](#nuestros-planes) salen en naranja. Lo que agendes aquí como pareja se guarda en ese calendario compartido (`planes/{espacio}/eventos`, con los mismos campos que usa esa app), así que también se ve en Nuestros Planes y le llega el aviso de “agendó algo”. Los avisos normales de esos eventos los sigue mandando Nuestros Planes; Mi Agenda solo agrega los de sus fases.
-- **Vistas:** mes (con el día elegido a un lado) y agenda de los próximos dos meses. En el cel, cada día muestra puntitos de colores.
+- **Listo:** cada actividad (o fase) se puede marcar como lista y se pinta de **verde**; en las que se repiten se marca cada día por separado. Lo que ya quedó listo no manda avisos.
+- **Vistas:** mes (con el día elegido a un lado) y agenda de los próximos dos meses. Lo que dura varios días es una sola barra que cruza esos días. En el cel, las barras son líneas de colores.
 - **Pendientes:** con filtro *Todos / Trabajo / Personal*, fecha, hora (te avisa 30 min antes), urgente, área y notas, agrupados en *Vencidos*, *Hoy*, *Próximos* y *Sin fecha*.
 - **Requisiciones:** qué se pide, cantidad, proveedor, monto, área, para cuándo meterla, link y notas; pasan por *Por meter → Metida (con folio) → Autorizada → Recibida*.
 - **Cumpleaños:** con barra del mes arriba del calendario, avisos un día antes y el mismo día, y *Pegar varios* para agregar muchos de una vez (`Mamá 8/12/1966`, `Ana - 21 de diciembre`).

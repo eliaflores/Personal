@@ -1,5 +1,5 @@
 // Service worker de Mi Agenda: guarda la app para abrirla sin internet y muestra los avisos (al tocarlos abre la app).
-const CACHE = "agenda-v2";
+const CACHE = "agenda-v4";
 const SHELL = ["./", "index.html", "app.js", "manifest.json", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {
@@ -11,7 +11,7 @@ self.addEventListener("activate", (e) => e.waitUntil((async () => {
   await self.clients.claim();
 })()));
 
-// Archivos de la app: primero internet (para que siempre esté al día) y, si no hay, lo guardado.
+// Archivos de la app: primero internet, siempre preguntando si hay versión nueva (no-cache), y si no hay internet, lo guardado.
 // Firebase y las letras (con versión fija): primero lo guardado.
 self.addEventListener("fetch", (e) => {
   const req = e.request;
@@ -23,7 +23,7 @@ self.addEventListener("fetch", (e) => {
     return;
   }
   if (url.origin !== location.origin) return;
-  e.respondWith(fetch(req).then((res) => {
+  e.respondWith(fetch(req.url, { cache: "no-cache", credentials: "same-origin" }).then((res) => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(req.mode === "navigate" ? "./" : req, copy)); }
     return res;
   }).catch(() => caches.match(req.mode === "navigate" ? "./" : req, { ignoreSearch: true }).then((hit) => hit || caches.match("./"))));

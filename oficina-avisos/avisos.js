@@ -200,7 +200,7 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
         for (const d of evMap.values()) {
           const e = d.data();
           const due = L.dueReminders(e, now, { tz, sent: e.sent || {}, dayMin });
-          if (!due.length) continue;
+          if (!due.length || L.evDoneOn(e, due[0].occ)) continue;   // lo que ya quedó listo no avisa
           const ok = await send(tokens, L.eventMessage(e, due[0]), "#evento/" + d.id, "ev-" + d.id);
           if (ok) { S.avisos++; await mark(d, e, due[0].alsoKeys); }
         }
@@ -254,8 +254,8 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
       if (day) {
         const ext = (await p.ref.collection("externos").get()).docs.flatMap((d) => d.data().events || []);
         const items = [
-          ...events.filter((e) => L.occursOn(e, today)),
-          ...pareja.filter((e) => L.occursOn(e, today)),
+          ...events.filter((e) => L.occursOn(e, today) && !L.evDoneOn(e, today)),
+          ...pareja.filter((e) => L.occursOn(e, today) && !L.evDoneOn(e, today)),
           ...[...events, ...pareja].flatMap((e) => (Array.isArray(e.fases) ? e.fases : []).filter((f) => f && !f.done && f.date === today).map((f) => ({ title: `${e.title || "Actividad"} · ${f.t || "Fase"}`, time: f.time || "", allDay: !f.time }))),
           ...ext.filter((x) => x.date === today || (x.endDate && x.date <= today && today <= x.endDate)),
         ];

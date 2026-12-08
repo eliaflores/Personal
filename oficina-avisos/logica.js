@@ -252,3 +252,7 @@ function phaseReminders(e, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 
   return out;
 }
 module.exports.phaseReminders = phaseReminders;
+
+// ¿La actividad ya quedó lista ese día? (en las que se repiten se marca cada día: hechos)
+const evDoneOn = (e, occ) => (e && (e.repeat || "no") !== "no" ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!(e && e.done));
+module.exports.evDoneOn = evDoneOn;

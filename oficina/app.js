@@ -49,10 +49,11 @@ const GOOGLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4"
 /* ---------- Categorías y colores ---------- */
 const CATS = {
   trabajo: { l: "Trabajo", c: "#2F6FDB" },
-  personal: { l: "Personal", c: "#2E9A5E" },
+  personal: { l: "Personal", c: "#7B4FD6" },
   pareja: { l: "Pareja", c: "#E8762D" },
 };
 const CAT_KEYS = ["trabajo", "personal", "pareja"];
+const DONE_COLOR = "#2E9A5E";   // lo que ya quedó listo se ve en verde
 const catColor = (k) => (CATS[k] || CATS.trabajo).c;
 const catLabel = (k) => (k === "pareja" ? partnerName() : (CATS[k] || CATS.trabajo).l);
 const PALETTE = ["#E3B21E", "#3E82E0", "#36A267", "#E07B39", "#9B6BE0", "#E05A8A", "#2FA6A0", "#D9534F", "#8C8C8C"];
@@ -160,6 +161,9 @@ const cumpleOn = (c, iso) => cumpleDate(c, Number(iso.slice(0, 4))) === iso;
 const cumpleNext = (c, from) => { const y = Number(from.slice(0, 4)); const a = cumpleDate(c, y); return a && a >= from ? a : cumpleDate(c, y + 1); };
 const cumpleAge = (c, iso) => { const y = Number(c && c.anio); return y > 1900 && y <= Number(iso.slice(0, 4)) ? Number(iso.slice(0, 4)) - y : null; };
 // Duración en minutos de una actividad (guardada, o calculada con la hora de fin).
+const isRepeat = (e) => (e.repeat || "no") !== "no";
+// ¿Ya quedó lista? En las que se repiten se marca cada día por separado (hechos: ["2026-12-08", …]).
+const evDone = (e, occ) => (isRepeat(e) ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!e.done);
 const evDur = (e) => (Number(e.dur) > 0 ? Number(e.dur) : toMin(e.endTime) > toMin(e.time) ? toMin(e.endTime) - toMin(e.time) : null);
 
 /* ---------- Estado ---------- */
@@ -212,12 +216,14 @@ function dayItems(iso, { cats = S.show, extras = S.extras } = {}) {
       const cat = evCat(src, e);
       if (!cats.has(cat)) continue;
       if (occursOn(e, iso)) {
-        const multi = (e.repeat || "no") === "no" && e.endDate && e.endDate > e.date;
+        const multi = !isRepeat(e) && e.endDate && e.endDate > e.date;
         const timed = !e.allDay && toMin(e.time) != null && !multi;
-        out.push({ kind: "ev", src, id: e.id, cat, title: e.title || "Actividad", time: timed ? e.time : "", dur: timed ? evDur(e) : null, allDay: !timed, place: e.place, repeat: e.repeat, nFases: (e.fases || []).length, nHechas: (e.fases || []).filter((f) => f.done).length });
+        const occ = isRepeat(e) ? iso : e.date, done = evDone(e, occ);
+        out.push({ kind: "ev", src, id: e.id, cat, occ, done, color: done ? DONE_COLOR : catColor(cat), span: multi ? { s: e.date, e: e.endDate } : null,
+          title: e.title || "Actividad", time: timed ? e.time : "", dur: timed ? evDur(e) : null, allDay: !timed, place: e.place, repeat: e.repeat, nFases: (e.fases || []).length, nHechas: (e.fases || []).filter((f) => f.done).length });
       }
       for (const f of Array.isArray(e.fases) ? e.fases : []) {
-        if (f && f.date === iso) out.push({ kind: "fase", src, id: e.id, fid: f.id, cat, title: f.t || "Fase", parent: e.title || "Actividad", evDate: (e.repeat || "no") !== "no" ? nextStart(e, iso) || e.date : e.date, time: f.time || "", dur: Number(f.dur) || null, allDay: !f.time, done: !!f.done });
+        if (f && f.date === iso) out.push({ kind: "fase", src, id: e.id, fid: f.id, cat, color: f.done ? DONE_COLOR : catColor(cat), title: f.t || "Fase", parent: e.title || "Actividad", evDate: isRepeat(e) ? nextStart(e, iso) || e.date : e.date, time: f.time || "", dur: Number(f.dur) || null, allDay: !f.time, done: !!f.done });
       }
     }
   }
@@ -226,14 +232,14 @@ function dayItems(iso, { cats = S.show, extras = S.extras } = {}) {
     if (!meta || !cats.has(meta.cat)) continue;
     for (const v of x.events || []) {
       if (!(v.date === iso || (v.endDate && v.date <= iso && iso <= v.endDate))) continue;
-      const first = v.date === iso, timed = !v.allDay && first;
-      const d = timed && toMin(v.endTime) > toMin(v.time) && !v.endDate ? toMin(v.endTime) - toMin(v.time) : null;
-      out.push({ kind: "ext", src: k, id: v.id, cat: meta.cat, title: v.title, time: timed ? v.time : "", dur: d, allDay: !timed, place: v.place, srcKind: meta.kind });
+      const first = v.date === iso, multi = !!(v.endDate && v.endDate > v.date), timed = !v.allDay && first && !multi;
+      const d = timed && toMin(v.endTime) > toMin(v.time) ? toMin(v.endTime) - toMin(v.time) : null;
+      out.push({ kind: "ext", src: k, id: v.id, cat: meta.cat, color: catColor(meta.cat), span: multi ? { s: v.date, e: v.endDate } : null, title: v.title, time: timed ? v.time : "", dur: d, allDay: !timed, place: v.place, srcKind: meta.kind });
     }
   }
-  if (extras.has("todo")) for (const t of S.todos) if (!t.done && t.due === iso && cats.has(spaceOf(t))) out.push({ kind: "todo", id: t.id, cat: spaceOf(t), title: t.t, time: t.time || "", allDay: !t.time });
-  if (extras.has("req") && cats.has("trabajo")) for (const r of S.reqs) if (isOpenReq(r) && r.due === iso) out.push({ kind: "req", id: r.id, cat: "trabajo", title: "Meter: " + (r.t || "requisición"), allDay: true });
-  if (extras.has("cumple") && cats.has("personal")) for (const c of S.cumples) if (cumpleOn(c, iso)) { const age = cumpleAge(c, iso); out.push({ kind: "cumple", id: c.id, cat: "personal", title: `Cumpleaños de ${c.name}${age ? ` (${age})` : ""}`, allDay: true }); }
+  if (extras.has("todo")) for (const t of S.todos) if (!t.done && t.due === iso && cats.has(spaceOf(t))) out.push({ kind: "todo", id: t.id, cat: spaceOf(t), color: catColor(spaceOf(t)), title: t.t, time: t.time || "", allDay: !t.time });
+  if (extras.has("req") && cats.has("trabajo")) for (const r of S.reqs) if (isOpenReq(r) && r.due === iso) out.push({ kind: "req", id: r.id, cat: "trabajo", color: catColor("trabajo"), title: "Meter: " + (r.t || "requisición"), allDay: true });
+  if (extras.has("cumple") && cats.has("personal")) for (const c of S.cumples) if (cumpleOn(c, iso)) { const age = cumpleAge(c, iso); out.push({ kind: "cumple", id: c.id, cat: "personal", color: catColor("personal"), title: `Cumpleaños de ${c.name}${age ? ` (${age})` : ""}`, allDay: true }); }
   return out.sort(byTime);
 }
 
@@ -380,9 +386,10 @@ function demoData() {
       notion: { db: "https://www.notion.so/demo-0123456789abcdef0123456789abcdef", on: true },
       calStatus: { cdemo: { ok: true, at: now - 6 * 60000, n: 2 } }, notionStatus: { ok: true, at: now - 9 * 60000, traidos: 1 } },
     events: [
-      { id: id(), title: "Daily con el equipo", date: ws, time: "09:00", dur: 15, repeat: "laborables", place: "Meet", link: "https://meet.google.com/", remind: ["15m"] },
+      { id: id(), title: "Daily con el equipo", date: ws, time: "09:00", dur: 15, repeat: "laborables", place: "Meet", link: "https://meet.google.com/", remind: ["15m"], hechos: [t] },
       { id: id(), title: "Junta semanal de compras", date: addDays(ws, 1), time: "11:00", dur: 60, repeat: "semanal", place: "Sala 2" },
-      { id: id(), title: "Revisión de presupuesto", date: t, time: "12:30", dur: 60, place: "Sala de juntas 3", note: "Llevar el comparativo de cotizaciones.", remind: ["30m", "1d"] },
+      { id: id(), title: "Revisión de presupuesto", date: t, time: "12:30", dur: 60, place: "Sala de juntas 3", note: "Llevar el comparativo de cotizaciones.", remind: ["30m", "1d"], done: true },
+      { id: id(), title: "Congreso de compras", date: d(4), endDate: d(8), allDay: true, place: "Monterrey", remind: ["1d"] },
       { id: id(), title: "Cierre de año", date: d(2), time: "10:00", dur: 120, remind: ["1d"], fasesN: 3, fases: [
         { id: "f1", t: "Juntar facturas", date: d(3), time: "10:00", dur: 60 }, { id: "f2", t: "Conciliar cuentas", date: d(6), time: "11:00", dur: 120 }, { id: "f3", t: "Mandar reporte final", date: d(9), done: false }] },
       { id: id(), title: "Comida con dirección", date: d(4), time: "14:30", dur: 90, place: "La Fonda" },
@@ -498,19 +505,23 @@ function shell(tab, content) {
 }
 
 /* ---------- Pedacitos ---------- */
+// Qué abre cada cosa al tocarla.
+const actAttrs = (x, iso) => (x.kind === "ev" || x.kind === "fase" ? `data-act="ev" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.kind === "fase" ? x.evDate : x.occ || iso}"`
+  : x.kind === "ext" ? `data-act="ext" data-src="${esc(x.src)}" data-id="${esc(x.id)}"` : x.kind === "todo" ? `data-act="todo" data-id="${esc(x.id)}"`
+    : x.kind === "req" ? `data-act="req" data-id="${esc(x.id)}"` : `data-act="cumple" data-id="${esc(x.id)}"`);
 function itemRow(x, iso) {
   const t = todayISO(), nm = nowMin();
   const st = toMin(x.time), en = st != null ? st + (x.dur || 30) : null;
-  const past = iso === t && st != null && en <= nm, now = iso === t && st != null && st <= nm && nm < en;
-  const when = x.allDay ? "Todo el día" : [fTime(x.time), x.dur ? fDur(x.dur) : ""].filter(Boolean).join(" · ");
-  const meta = [x.kind === "fase" ? `Fase de ${x.parent}` : catLabel(x.cat), when, x.place, x.nFases ? `${x.nHechas}/${x.nFases} fases` : ""].filter(Boolean).join(" · ");
+  const past = iso === t && st != null && en <= nm && !x.done, now = iso === t && st != null && st <= nm && nm < en && !x.done;
+  const when = x.span ? `Del ${fShort(x.span.s)} al ${fShort(x.span.e)}` : x.allDay ? "Todo el día" : [fTime(x.time), x.dur ? fDur(x.dur) : ""].filter(Boolean).join(" · ");
+  const meta = [x.done ? "Listo" : "", x.kind === "fase" ? `Fase de ${x.parent}` : catLabel(x.cat), when, x.place, x.nFases ? `${x.nHechas}/${x.nFases} fases` : ""].filter(Boolean).join(" · ");
   const side = x.kind === "ext" ? esc(x.srcKind) : x.kind === "todo" ? "Pendiente" : x.kind === "req" ? "Requi" : x.kind === "cumple" ? I("gift") : x.kind === "fase" ? I("steps") : x.repeat && x.repeat !== "no" ? I("repeat") : "";
-  const act = x.kind === "ev" || x.kind === "fase" ? `data-act="ev" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.kind === "fase" ? x.evDate : iso}"` : x.kind === "ext" ? `data-act="ext" data-src="${esc(x.src)}" data-id="${esc(x.id)}"`
-    : x.kind === "todo" ? `data-act="todo" data-id="${esc(x.id)}"` : x.kind === "req" ? `data-act="req" data-id="${esc(x.id)}"` : `data-act="cumple" data-id="${esc(x.id)}"`;
-  return `<button class="it ${past ? "past" : ""} ${now ? "now" : ""} ${x.done ? "done" : ""}" ${act} style="--c:${catColor(x.cat)}">
+  const can = x.kind === "ev" || x.kind === "fase";
+  const doneAct = x.kind === "ev" ? `data-act="ev-done" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.occ}"` : `data-act="fase-quick" data-src="${x.src}" data-id="${esc(x.id)}" data-fid="${esc(x.fid)}"`;
+  return `<div class="itw ${can ? "chk" : ""}"><button class="it ${past ? "past" : ""} ${now ? "now" : ""} ${x.done ? "done" : ""}" ${actAttrs(x, iso)} style="--c:${x.color}">
     <span class="t">${x.allDay ? "—" : esc(fTimeS(x.time))}</span>
     <span class="x"><b><i class="sq"></i><span>${esc(x.title)}</span></b><small>${esc(meta)}</small></span>
-    <span class="side">${side}</span></button>`;
+    <span class="side">${side}</span></button>${can ? `<button class="cb ok ${x.done ? "on" : ""}" ${doneAct} aria-label="${x.done ? "Quitar el listo" : "Marcar como listo"}" title="${x.done ? "Listo (toca para quitar)" : "Marcar como listo"}">${I("check")}</button>` : ""}</div>`;
 }
 function todoRow(t, { showCat = false } = {}) {
   const di = dueInfo(t.due, t.time), a = area(t.area);
@@ -530,6 +541,44 @@ function reqRow(r) {
 }
 
 /* ---------- Calendario (pantalla principal) ---------- */
+// Una semana del mes: los días al fondo y encima las barras en renglones (carriles). Lo que dura varios días
+// es una sola barra que cruza esos días; si viene de la semana anterior o sigue en la siguiente, su orilla queda recta.
+const MAX_LANES = 4;
+function weekHtml(ws, t) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), we = days[6];
+  const spans = new Map(), singles = days.map(() => []);
+  days.forEach((iso, c) => {
+    for (const x of dayItems(iso)) {
+      if (x.span) { const k = `${x.kind}:${x.src}:${x.id}`; if (!spans.has(k)) spans.set(k, { x, s: x.span.s < ws ? ws : x.span.s, e: x.span.e > we ? we : x.span.e }); }
+      else singles[c].push({ x, iso });
+    }
+  });
+  const used = days.map(() => new Set()), bars = [], total = days.map((_, c) => singles[c].length);
+  [...spans.values()].sort((a, b) => a.s.localeCompare(b.s) || diffDays(b.s, b.e) - diffDays(a.s, a.e)).forEach((sp) => {
+    const c0 = diffDays(ws, sp.s), c1 = diffDays(ws, sp.e);
+    let lane = 0;
+    while (lane < 30) { let free = true; for (let c = c0; c <= c1; c++) if (used[c].has(lane)) free = false; if (free) break; lane++; }
+    for (let c = c0; c <= c1; c++) { used[c].add(lane); total[c]++; }
+    bars.push({ x: sp.x, iso: sp.x.span.s, c0, c1, lane, span: true, cl: sp.x.span.s < ws, cr: sp.x.span.e > we });
+  });
+  singles.forEach((list, c) => list.forEach(({ x, iso }) => { let lane = 0; while (used[c].has(lane)) lane++; used[c].add(lane); bars.push({ x, iso, c0: c, c1: c, lane }); }));
+  let shown = bars.filter((b) => b.lane < MAX_LANES);
+  // Si en un día no cabe todo, el último renglón dice "+N más" (si no lo ocupa una barra larga).
+  const more = [];
+  days.forEach((iso, c) => {
+    const vis = shown.filter((b) => b.c0 <= c && c <= b.c1).length;
+    if (total[c] <= vis) return;
+    const last = shown.find((b) => b.lane === MAX_LANES - 1 && b.c0 <= c && c <= b.c1);
+    if (last && !last.span) shown = shown.filter((b) => b !== last);
+    if (!last || !last.span) more.push({ c, iso, n: total[c] - shown.filter((b) => b.c0 <= c && c <= b.c1).length });
+  });
+  const barHtml = (b) => {
+    const x = b.x, cls = ["bar", b.span ? "span" : "", b.cl ? "cl" : "", b.cr ? "cr" : "", x.done ? "done" : "", x.kind === "fase" ? "fase" : ""].filter(Boolean).join(" ");
+    return `<button class="${cls}" ${actAttrs(x, b.iso)} style="grid-column:${b.c0 + 1} / ${b.c1 + 2};grid-row:${b.lane + 1};--c:${x.color}" title="${esc(x.title)}"><span>${x.done ? "✓ " : ""}${x.time && !b.span ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span></button>`;
+  };
+  const cells = days.map((iso, c) => `<button class="cell ${iso.slice(0, 7) !== S.month ? "out" : ""} ${iso === t ? "today" : ""} ${iso === S.sel ? "sel" : ""}" data-act="day" data-date="${iso}" aria-label="${esc(fLong(iso))}${total[c] ? ", " + plural(total[c], "cosa", "cosas") : ""}"><span class="n">${parse(iso).getDate()}</span></button>`).join("");
+  return `<div class="wk"><div class="wk-bg">${cells}</div><div class="wk-ev">${shown.map(barHtml).join("")}${more.map((m) => `<button class="bar more" data-act="day" data-date="${m.iso}" style="grid-column:${m.c + 1};grid-row:${MAX_LANES}">+${m.n} más</button>`).join("")}</div></div>`;
+}
 function viewCalendario() {
   const t = todayISO();
   const [y, m] = S.month.split("-").map(Number);
@@ -544,7 +593,7 @@ function viewCalendario() {
       <div class="cal-nav">${S.month !== t.slice(0, 7) ? `<button class="btn btn-sm" data-act="month" data-d="0">Hoy</button>` : ""}<button class="icon-btn" data-act="month" data-d="-1" aria-label="Mes anterior">${I("chevL")}</button><button class="icon-btn" data-act="month" data-d="1" aria-label="Mes siguiente">${I("chevR")}</button>
       <button class="btn btn-ink" data-act="fab">${I("plus")}Actividad</button></div></div>
     <div class="bar"><div class="cats">${catChips}</div><span class="sp"></span><div class="seg"><button data-act="calview" data-v="mes" aria-pressed="${S.calView === "mes"}">Mes</button><button data-act="calview" data-v="agenda" aria-pressed="${S.calView === "agenda"}">Agenda</button></div></div>
-    <div class="xtras"><span class="muted">También ver:</span>${extraChips}</div>
+    <div class="xtras"><span class="muted">También ver:</span>${extraChips}<span class="sp"></span><span class="legend"><i class="dot" style="background:${DONE_COLOR}"></i>Listo</span></div>
     ${bdBar}`;
   if (S.calView === "agenda") {
     const start = S.month === t.slice(0, 7) ? t : `${S.month}-01`, days = [];
@@ -552,20 +601,11 @@ function viewCalendario() {
     return head + (days.length ? days.map(({ iso, items }) => `<section class="agenda-day"><div class="sub-h"><p class="eyebrow">${iso === t ? "Hoy" : iso === addDays(t, 1) ? "Mañana" : esc(DIAS[parse(iso).getDay()])} · ${parse(iso).getDate()} de ${esc(MESES[parse(iso).getMonth()])}</p></div>${items.map((x) => itemRow(x, iso)).join("")}</section>`).join("")
       : `<p class="none">Nada en estos dos meses con los filtros que elegiste.</p>`);
   }
-  const start = weekStart(`${S.month}-01`), cells = [];
-  for (let i = 0; i < 42; i++) {
-    const iso = addDays(start, i);
-    if (i === 35 && iso.slice(0, 7) !== S.month) break;
-    const items = dayItems(iso);
-    cells.push(`<button class="cell ${iso.slice(0, 7) !== S.month ? "out" : ""} ${iso === t ? "today" : ""} ${iso === S.sel ? "sel" : ""}" data-act="day" data-date="${iso}" aria-label="${esc(fLong(iso))}${items.length ? ", " + plural(items.length, "cosa", "cosas") : ""}">
-      <span class="n">${parse(iso).getDate()}</span>
-      <span class="dots">${items.slice(0, 5).map((x) => `<i style="background:${catColor(x.cat)}"></i>`).join("")}</span>
-      <span class="chs">${items.slice(0, 4).map((x) => `<span class="ch ${x.done ? "done" : ""} ${x.kind === "fase" ? "fase" : ""}" style="--c:${catColor(x.cat)}">${x.time ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span>`).join("")}${items.length > 4 ? `<span class="ch more">+${items.length - 4} más</span>` : ""}</span>
-    </button>`);
-  }
+  const first = weekStart(`${S.month}-01`), weeks = [];
+  for (let w = 0; w < 6; w++) { const ws = addDays(first, w * 7); if (w > 0 && ws.slice(0, 7) !== S.month) break; weeks.push(weekHtml(ws, t)); }
   const selItems = dayItems(S.sel);
   return head + `<div class="cal-wrap">
-    <div class="cal"><div class="g7">${["lun", "mar", "mié", "jue", "vie", "sáb", "dom"].map((x) => `<div class="dow">${x}</div>`).join("")}${cells.join("")}</div></div>
+    <div class="cal"><div class="g7 dows">${["lun", "mar", "mié", "jue", "vie", "sáb", "dom"].map((x) => `<div class="dow">${x}</div>`).join("")}</div>${weeks.join("")}</div>
     <section class="day"><p class="eyebrow">${S.sel === t ? "Hoy" : esc(DIAS[parse(S.sel).getDay()])}</p><h2 class="h2" style="margin:4px 0 10px">${parse(S.sel).getDate()} de ${esc(MESES[parse(S.sel).getMonth()])}</h2>
       ${selItems.length ? selItems.map((x) => itemRow(x, S.sel)).join("") : `<p class="none">Nada agendado${S.show.size < 3 ? " con los filtros que elegiste" : ""}.</p>`}
       <div style="border-top:1px solid var(--line);padding-top:12px"><button class="btn btn-sm" data-act="add-ev" data-date="${S.sel}">${I("plus")}Agregar este día</button></div></section>
@@ -867,8 +907,10 @@ function openEventDetail(src, id, iso) {
   const rem = Array.isArray(e.remind) ? e.remind.map((k) => REMINDERS.find((r) => r.k === k)?.l || k).filter(Boolean) : null;
   const fases = (Array.isArray(e.fases) ? e.fases : []).slice().sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999));
   const hechas = fases.filter((f) => f.done).length;
+  const occ = isRepeat(e) ? iso || e.date : e.date, done = evDone(e, occ);
   openSheet(`<div class="hd2"><h2>${esc(e.title)}</h2><button class="icon-btn" data-close aria-label="Cerrar">${I("x")}</button></div>
-    <p class="eyebrow" style="color:${catColor(cat)}">${esc(catLabel(cat))}${src === "pareja" ? " · Nuestros Planes" : ""}</p>
+    <p class="eyebrow" style="color:${catColor(cat)}">${esc(catLabel(cat))}${src === "pareja" ? " · Nuestros Planes" : ""}${done ? ` · <span style="color:${DONE_COLOR}">Listo</span>` : ""}</p>
+    <button class="btn btn-block ${done ? "btn-done" : ""}" data-act="ev-done" data-src="${src}" data-id="${esc(e.id)}" data-date="${occ}" style="margin-top:14px">${I("check")}${done ? (isRepeat(e) ? "Listo este día · toca para quitar" : "Listo · toca para quitar") : (isRepeat(e) ? "Marcar este día como listo" : "Marcar como listo")}</button>
     <div class="detail">
       <div class="dl">${I("clock")}<span>${esc(whenText(e, iso))}</span></div>
       ${e.repeat && e.repeat !== "no" ? `<div class="dl">${I("repeat")}<span>${esc(rep?.l || "")}</span></div>` : ""}
@@ -885,13 +927,26 @@ function openEventDetail(src, id, iso) {
       ${src === "pareja" ? `<a class="btn" href="${PLANES_URL}#evento/${esc(e.id)}">${I("heart")}Nuestros Planes</a>` : ""}</div>`,
   (root) => { $("#dEdit", root).addEventListener("click", () => openEvent(e.id, { src })); $("#dIcs", root).addEventListener("click", () => downloadIcs(e, iso)); });
 }
-function toggleFase(src, id, fid) {
+function toggleFase(src, id, fid, { reopen = true } = {}) {
   const e = findEv(src, id);
   if (!e) return;
   const fases = (e.fases || []).map((f) => (f.id === fid ? { ...f, done: !f.done } : f));
   e.fases = fases;   // para que la hoja se vea al momento
   saveEv(src, id, { fases, fasesN: fases.length });
-  openEventDetail(src, id, S.detailIso || S.sel);
+  if (reopen) openEventDetail(src, id, S.detailIso || S.sel);
+  else { toast(fases.find((f) => f.id === fid)?.done ? "Fase lista" : "Fase pendiente otra vez"); schedule(); }
+}
+// Marcar una actividad como lista (en las que se repiten, solo ese día).
+function toggleEvDone(src, id, occ) {
+  const e = findEv(src, id);
+  if (!e) return;
+  let patch, now;
+  if (isRepeat(e)) { const set = new Set(Array.isArray(e.hechos) ? e.hechos : []); now = !set.has(occ); now ? set.add(occ) : set.delete(occ); patch = { hechos: [...set].sort().slice(-300) }; }
+  else { now = !e.done; patch = { done: now, doneAt: now ? Date.now() : 0 }; }
+  Object.assign(e, patch);   // para que se vea al momento
+  saveEv(src, id, patch);
+  toast(now ? "¡Listo!" : "Lo regresé a pendiente");
+  if ($("#sheetBg")) openEventDetail(src, id, occ); else schedule();
 }
 function openExtDetail(src, id) {
   const x = (S.ext[src]?.events || []).find((v) => v.id === id), meta = extMeta(src);
@@ -1178,6 +1233,8 @@ document.addEventListener("click", (ev) => {
     case "add-cumple": openCumple(); break;
     case "ev": openEventDetail(d.src || "mio", d.id, d.date); break;
     case "fase-done": toggleFase(d.src || "mio", d.id, d.fid); break;
+    case "fase-quick": toggleFase(d.src || "mio", d.id, d.fid, { reopen: false }); break;
+    case "ev-done": toggleEvDone(d.src || "mio", d.id, d.date); break;
     case "ext": openExtDetail(d.src, d.id); break;
     case "todo": openTodo(d.id); break;
     case "todo-done": toggleTodo(d.id); break;
@@ -1275,7 +1332,16 @@ function openNuevo() {
   history.replaceState(null, "", location.pathname + location.hash);
   setTimeout(() => (nuevo === "evento" || nuevo === "actividad" ? openEvent() : nuevo === "requisicion" ? openReq() : nuevo === "cumple" ? openCumple() : openTodo(null, { space: nuevo === "personal" ? "personal" : "trabajo" })), 50);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Cuando se publica una versión nueva, el service worker nuevo toma el control y la app se recarga sola
+// (si hay una hoja abierta, espera a que se cierre para no perder lo que se está escribiendo).
+if ("serviceWorker" in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  const reloadWhenFree = () => { if (reloading) return; if ($("#sheetBg")) { setTimeout(reloadWhenFree, 2000); return; } reloading = true; location.reload(); };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) reloadWhenFree(); });
+  navigator.serviceWorker.register("sw.js").then((reg) => { reg.update && reg.update().catch(() => {}); }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") navigator.serviceWorker.getRegistration().then((r) => r && r.update().catch(() => {})); });
+}
 
 if (new URLSearchParams(location.search).has("demo") || localStore("oficina.modo") === "demo") { startDemo(); openNuevo(); }
 else {
