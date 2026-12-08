@@ -1275,7 +1275,16 @@ function openNuevo() {
   history.replaceState(null, "", location.pathname + location.hash);
   setTimeout(() => (nuevo === "evento" || nuevo === "actividad" ? openEvent() : nuevo === "requisicion" ? openReq() : nuevo === "cumple" ? openCumple() : openTodo(null, { space: nuevo === "personal" ? "personal" : "trabajo" })), 50);
 }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+// Cuando se publica una versión nueva, el service worker nuevo toma el control y la app se recarga sola
+// (si hay una hoja abierta, espera a que se cierre para no perder lo que se está escribiendo).
+if ("serviceWorker" in navigator) {
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  const reloadWhenFree = () => { if (reloading) return; if ($("#sheetBg")) { setTimeout(reloadWhenFree, 2000); return; } reloading = true; location.reload(); };
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController) reloadWhenFree(); });
+  navigator.serviceWorker.register("sw.js").then((reg) => { reg.update && reg.update().catch(() => {}); }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") navigator.serviceWorker.getRegistration().then((r) => r && r.update().catch(() => {})); });
+}
 
 if (new URLSearchParams(location.search).has("demo") || localStore("oficina.modo") === "demo") { startDemo(); openNuevo(); }
 else {
