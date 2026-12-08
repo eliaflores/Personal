@@ -312,6 +312,16 @@ function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = []
     if (desc) extra.push(`DESCRIPTION:${escText(desc)}`);
     if (appUrl && e.id) extra.push(`URL:${appUrl}#evento/${e.id}`);
     ev(`${e.id || Math.random().toString(36).slice(2)}@mi-oficina`, e.title || "Evento", extra);
+    // Cada fase sale como su propio evento: "Actividad · Fase"
+    for (const ph of Array.isArray(e.fases) ? e.fases : []) {
+      if (!ph || !ph.id || !/^\d{4}-\d{2}-\d{2}$/.test(ph.date || "")) continue;
+      const ps = toMin(ph.time), px = [];
+      if (ps == null) px.push(`DTSTART;VALUE=DATE:${dateVal(ph.date)}`, `DTEND;VALUE=DATE:${dateVal(addDays(ph.date, 1))}`);
+      else { const pe = Math.min(ps + (Number(ph.dur) > 0 ? Number(ph.dur) : 60), 23 * 60 + 59); px.push(`DTSTART:${utcStamp(toMs(ph.date, ps, tz))}`, `DTEND:${utcStamp(toMs(ph.date, pe, tz))}`); }
+      if (e.place) px.push(`LOCATION:${escText(e.place)}`);
+      if (ph.done) px.push("STATUS:CANCELLED");
+      ev(`${e.id}-f-${ph.id}@mi-oficina`, `${e.title || "Actividad"} · ${ph.t || "Fase"}`, px);
+    }
   }
   for (const t of todos) {
     if (t.done || !/^\d{4}-\d{2}-\d{2}$/.test(t.due || "")) continue;

@@ -215,6 +215,22 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(!c2.some((c) => c[1] === "/pages" && c[0] === "POST"), "lo personal no se crea en Notion");
   ok(c2.some((c) => c[1] === "/pages/pg-gym" && c[2].archived) && saved2.p2 && saved2.p2.notionId === "", "lo que pasó a personal se archiva en Notion");
 
+  /* ---------- Fases de una actividad ---------- */
+  const mudanza = { title: "Mudanza", date: "2026-12-01", remind: ["30m", "1d"], fases: [
+    { id: "a", t: "Empacar", date: "2026-12-10", time: "10:00", dur: 120 },
+    { id: "b", t: "Camión", date: "2026-12-12", time: "09:00", dur: 60, done: true },
+    { id: "c", t: "Limpieza", date: "2026-12-14" },
+  ] };
+  let fr = L.phaseReminders(mudanza, at("2026-12-10", "09:35"), { tz: TZ });
+  ok(fr.length === 1 && fr[0].phase.id === "a" && /^En 25 min: Mudanza · Empacar$/.test(fr[0].msg.title) && fr[0].keys.every((k) => k.endsWith(":f-a")), "aviso de una fase 30 min antes: " + JSON.stringify(fr[0] && fr[0].msg));
+  ok(!L.phaseReminders(mudanza, at("2026-12-10", "09:35"), { tz: TZ, sent: Object.fromEntries(fr[0].keys.map((k) => [k, "x"])) }).length, "no repite el aviso de la fase");
+  ok(!L.phaseReminders(mudanza, at("2026-12-12", "08:35"), { tz: TZ }).length, "las fases hechas no avisan");
+  fr = L.phaseReminders(mudanza, at("2026-12-13", "08:10"), { tz: TZ });
+  ok(fr.length === 1 && /^Mañana: Mudanza · Limpieza$/.test(fr[0].msg.title), "fase de todo el día: aviso un día antes");
+  ok(!L.phaseReminders({ ...mudanza, fases: [{ id: "x", t: "Sin fecha" }] }, at("2026-12-10", "09:35"), { tz: TZ }).length, "fase sin fecha no avisa");
+  const fph = ICS.expand(ICS.parseICS(ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [{ id: "m1", ...mudanza }] })), { fromIso: "2026-12-01", toIso: "2026-12-31", tz: TZ });
+  ok(fph.find((e) => e.title === "Mudanza · Empacar" && e.time === "10:00" && e.endTime === "12:00") && fph.find((e) => e.title === "Mudanza · Limpieza" && e.allDay) && !fph.find((e) => e.title === "Mudanza · Camión"), "las fases salen en el calendario para Apple (las hechas no)");
+
   console.log(f ? `${f} de ${n} pruebas fallaron` : `Las ${n} pruebas de Mi Agenda pasaron.`);
   process.exit(f ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
