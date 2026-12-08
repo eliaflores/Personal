@@ -1,9 +1,10 @@
 // Notion ↔ Mi Oficina (lo usa avisos.js en el mismo Action):
 // - De la app a Notion: cada evento de trabajo del calendario se copia a la base de datos de Notion que elegiste en Ajustes.
 //   Si lo cambias en la app se actualiza en Notion, y si lo borras se archiva allá.
-// - De Notion a la app: lo que agregues directo en esa base (con fecha) aparece en el calendario de la app.
+// - De Notion a la app: lo que agregues directo en esa base (con fecha) aparece en el calendario de la app,
+//   en Trabajo o en Personal según la columna "Calendario" (si está vacía, va a lo que elegiste en Ajustes).
 // Solo se tocan en Notion las páginas que creó esta sincronización (las que tienen "ID app").
-// Funciona con cualquier base: si le faltan columnas, las agrega (Fecha, ID app, Lugar, Notas, Área, Abrir en la app).
+// Funciona con cualquier base: si le faltan columnas, las agrega (Fecha, ID app, Lugar, Notas, Área, Calendario, Abrir en la app).
 const { nextStart, parts, toMs, addDays, pad2 } = require("./logica");
 
 const API = "https://api.notion.com/v1";
@@ -38,6 +39,10 @@ function makeNotion(token, fetchImpl = fetch) {
   };
 }
 
+const CAL_NAMES = ["Calendario", "Categoría", "Categoria", "Espacio", "Tipo"];
+// Valor de la columna Calendario → categoría de la app ("" si no dice).
+const catFrom = (name) => (/personal|casa|vida/i.test(name || "") ? "personal" : /trabajo|oficina|work/i.test(name || "") ? "trabajo" : "");
+
 const friendly = (e) => {
   if (e.status === 401) return "El token de Notion no es válido (revisa el secreto NOTION_TOKEN_OFICINA en GitHub).";
   if (e.status === 404 || e.code === "object_not_found") return "Notion no encuentra la base. Ábrela en Notion → ••• → Conexiones y agrega tu integración.";
@@ -55,11 +60,15 @@ async function ensureSchema(notion, dbId) {
   const date = ["Fecha", "Date", "Fecha y hora", "Cuándo"].find((n) => dates.includes(n)) || dates[0] || "Fecha";
   const want = { "ID app": "rich_text", Lugar: "rich_text", Notas: "rich_text", "Área": "select", "Abrir en la app": "url" };
   if (!dates.length) want[date] = "date";
+  // Columna para elegir a qué calendario va cada cosa (se respeta si ya tienes una con otro nombre).
+  const cal = CAL_NAMES.find((n) => props[n] && props[n].type === "select");
   const add = {};
   for (const [n, t] of Object.entries(want)) if (!props[n]) add[n] = { [t]: {} };
+  if (!cal && !props.Calendario) add.Calendario = { select: { options: [{ name: "Trabajo", color: "blue" }, { name: "Personal", color: "purple" }] } };
   if (Object.keys(add).length) await notion("PATCH", `/databases/${dbId}`, { properties: add });
   const ok = (n, t) => (props[n] ? props[n].type === t : !!add[n]);
-  return { title, date, idApp: ok("ID app", "rich_text"), lugar: ok("Lugar", "rich_text"), notas: ok("Notas", "rich_text"), area: ok("Área", "select"), link: ok("Abrir en la app", "url") };
+  return { title, date, idApp: ok("ID app", "rich_text"), lugar: ok("Lugar", "rich_text"), notas: ok("Notas", "rich_text"), area: ok("Área", "select"), link: ok("Abrir en la app", "url"),
+    cal: cal || (add.Calendario ? "Calendario" : null) };
 }
 
 const toMin = (t) => (t && /^\d{1,2}:\d{2}$/.test(t) ? Number(t.split(":")[0]) * 60 + Number(t.split(":")[1]) : null);
@@ -77,16 +86,20 @@ function properties(e, { schema, occ, tz, areaName, appUrl, appId }) {
   if (schema.notas) p.Notas = { rich_text: text([e.note, e.link].filter(Boolean).join("\n")) };
   if (schema.area) p["Área"] = areaName ? { select: { name: clip(areaName, 90).replace(/,/g, " ") } } : { select: null };
   if (schema.link) p["Abrir en la app"] = { url: appUrl ? `${appUrl}#evento/${e.id}` : null };
+  if (schema.cal === "Calendario") p.Calendario = { select: { name: "Trabajo" } };
   return p;
 }
 
 // Página de Notion → evento para el calendario de la app (en la zona horaria de la persona).
-function pageToEvent(pg, schema, tz) {
+// defCat: a dónde va si la columna Calendario está vacía ("trabajo" o "personal").
+function pageToEvent(pg, schema, tz, defCat = "trabajo") {
   const d = ((pg.properties || {})[schema.date] || {}).date;
   if (!d || !d.start) return null;
   const title = plain(((pg.properties || {})[schema.title] || {}).title) || "(Sin título)";
   const lugar = schema.lugar ? plain(((pg.properties || {}).Lugar || {}).rich_text) : "";
-  const ev = { id: pg.id, title: title.slice(0, 300), place: lugar.slice(0, 300), note: "", url: pg.url || "" };
+  const calSel = schema.cal ? (((pg.properties || {})[schema.cal] || {}).select || {}).name : "";
+  const cat = catFrom(calSel) || (defCat === "personal" ? "personal" : "trabajo");
+  const ev = { id: pg.id, title: title.slice(0, 300), place: lugar.slice(0, 300), note: "", url: pg.url || "", cat };
   const hhmm = (m) => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
   if (d.start.length === 10) {
     const end = d.end && d.end.length >= 10 ? d.end.slice(0, 10) : "";
@@ -112,6 +125,7 @@ async function syncUser({ notion, prof, tz, now = Date.now(), appUrl = "", uid =
   const today = parts(now, tz).iso;
   const schema = await ensureSchema(notion, dbId);
   const areas = Array.isArray(prof.areas) ? prof.areas : [];
+  const defCat = prof.notion && prof.notion.cat === "personal" ? "personal" : "trabajo";
   const stats = { enviados: 0, archivados: 0, traidos: 0 };
 
   // 1. De la app a Notion
@@ -156,7 +170,7 @@ async function syncUser({ notion, prof, tz, now = Date.now(), appUrl = "", uid =
   let cursor;
   do {
     const r = await notion("POST", `/databases/${dbId}/query`, { page_size: 100, start_cursor: cursor, filter, sorts: [{ property: schema.date, direction: "ascending" }] });
-    for (const pg of r.results || []) { if (pg.archived || pg.in_trash) continue; const ev = pageToEvent(pg, schema, tz); if (ev) imported.push(ev); }
+    for (const pg of r.results || []) { if (pg.archived || pg.in_trash) continue; const ev = pageToEvent(pg, schema, tz, defCat); if (ev) imported.push(ev); }
     cursor = r.has_more && imported.length < 800 ? r.next_cursor : undefined;
   } while (cursor);
   stats.traidos = imported.length;
@@ -164,4 +178,4 @@ async function syncUser({ notion, prof, tz, now = Date.now(), appUrl = "", uid =
   return stats;
 }
 
-module.exports = { syncUser, makeNotion, ensureSchema, properties, dateProp, pageToEvent, dbIdFrom, friendly };
+module.exports = { syncUser, makeNotion, ensureSchema, properties, dateProp, pageToEvent, dbIdFrom, friendly, catFrom };

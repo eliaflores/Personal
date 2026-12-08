@@ -1,5 +1,5 @@
 // Service worker de Mi Agenda: guarda la app para abrirla sin internet y muestra los avisos (al tocarlos abre la app).
-const CACHE = "agenda-v4";
+const CACHE = "agenda-v5";
 const SHELL = ["./", "index.html", "app.js", "manifest.json", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {

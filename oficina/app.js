@@ -1,7 +1,7 @@
 // Mi Agenda: un calendario principal (por mes) con todo junto y filtros por color:
-// Trabajo (azul), Personal (verde) y tu calendario de pareja de Nuestros Planes (naranja).
+// Trabajo (azul), Personal (morado) y tu calendario de pareja de Nuestros Planes (naranja).
 // Cada actividad tiene hora y duración, avisos al cel y se puede desglosar en fases.
-// Además: pendientes, requisiciones y cumpleaños. Mismo Firebase que las otras apps; lo tuyo vive en oficina/{uid}
+// Además: pendientes y cumpleaños. Mismo Firebase que las otras apps; lo tuyo vive en oficina/{uid}
 // y lo de pareja se lee y escribe directo en planes/{espacio}/eventos (así también lo ve la otra persona en Nuestros Planes).
 
 const FB = "https://www.gstatic.com/firebasejs/10.12.2/";
@@ -21,7 +21,6 @@ const P = {
   cal: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7"/>',
   todo: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12l2.5 2.5 4.5-5"/>',
-  clip: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 3h6v3H9zM9 11h6M9 15h4"/>',
   gift: '<rect x="3" y="9" width="18" height="12" rx="1.5"/><path d="M3 13h18M12 9v12M12 9c-2-4-6-4-6-1.5S9 9 12 9zm0 0c2-4 6-4 6-1.5S15 9 12 9z"/>',
   gear: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -73,17 +72,6 @@ const REMINDERS = [{ k: "15m", l: "15 min antes" }, { k: "30m", l: "30 min antes
 const DEFAULT_REMIND = ["30m"];
 const REPEATS = [{ k: "no", l: "No se repite" }, { k: "laborables", l: "Entre semana" }, { k: "semanal", l: "Cada semana" }, { k: "mensual", l: "Cada mes" }, { k: "anual", l: "Cada año" }];
 const DURS = [15, 30, 45, 60, 90, 120, 180, 240];
-const ESTADOS = {
-  pormeter: { l: "Por meter", next: "metida", nextL: "Ya la metí", c: "#8C8C8C" },
-  metida: { l: "Metida", next: "autorizada", nextL: "Autorizada", c: "#3E82E0" },
-  autorizada: { l: "Autorizada", next: "recibida", nextL: "Ya llegó", c: "#36A267" },
-  recibida: { l: "Recibida", c: "#BDBBB4" },
-  rechazada: { l: "Rechazada", next: "metida", nextL: "La volví a meter", c: "#D8431F" },
-};
-const REQ_FILTERS = [
-  { k: "pormeter", l: "Por meter", has: ["pormeter", "rechazada"] }, { k: "metida", l: "Metidas", has: ["metida"] },
-  { k: "autorizada", l: "Autorizadas", has: ["autorizada"] }, { k: "recibida", l: "Recibidas", has: ["recibida"] },
-];
 
 /* ---------- Utilidades ---------- */
 const $ = (s, r = document) => r.querySelector(s);
@@ -116,8 +104,6 @@ const fmtMin = (m) => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
 const fDur = (m) => (!m ? "" : m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`);
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
-const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: n % 1 ? 2 : 0 }).format(n || 0);
-const num = (v) => { const n = Number(String(v ?? "").replace(/[^\d.]/g, "")); return Number.isFinite(n) ? n : 0; };
 const hashStr = (t) => { let h = 0; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0; return h >>> 0; };
 const newId = () => { const a = crypto.getRandomValues(new Uint8Array(14)); return Array.from(a, (b) => "abcdefghijklmnopqrstuvwxyz0123456789"[b % 36]).join(""); };
 const deviceTz = () => { try { return Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Mexico_City"; } catch (e) { return "America/Mexico_City"; } };
@@ -170,12 +156,12 @@ const evDur = (e) => (Number(e.dur) > 0 ? Number(e.dur) : toMin(e.endTime) > toM
 const readSet = (k, def) => { try { const v = JSON.parse(localStore(k) || "null"); return new Set(Array.isArray(v) ? v : def); } catch (e) { return new Set(def); } };
 const S = {
   authReady: false, user: null, demo: false, error: "",
-  prof: null, events: [], todos: [], reqs: [], cumples: [], ext: {},
+  prof: null, events: [], todos: [], cumples: [], ext: {},
   pareja: [], couple: null, parejaState: "cargando",   // cargando | ok | sin | error
   sel: todayISO(), month: todayISO().slice(0, 7), calView: localStore("oficina.calView") || "mes",
   show: readSet("agenda.ver", CAT_KEYS),                    // categorías que se ven en el calendario
-  extras: readSet("agenda.extras", ["todo", "req", "cumple"]), // también en el calendario
-  todoF: "abiertos", todoCat: "todos", todoArea: "", quickCat: "trabajo", reqF: "pormeter",
+  extras: readSet("agenda.extras", ["todo", "cumple"]), // también en el calendario
+  todoF: "abiertos", todoCat: "todos", todoArea: "", quickCat: "trabajo",
 };
 let fb = null, unsubs = [], pendingOpen = null;
 
@@ -193,9 +179,10 @@ const allAreas = () => {
 };
 const areas = (space) => allAreas().filter((a) => !space || a.space === space);
 const area = (k) => allAreas().find((a) => a.k === k) || null;
-const isOpenReq = (r) => ["pormeter", "rechazada", "", undefined].includes(r.estado);
 const cals = () => (Array.isArray(S.prof?.cals) ? S.prof.cals : []).filter((c) => c && c.id);
 const notionOn = () => !!(S.prof?.notion?.db && S.prof.notion.on !== false);
+// Categoría de algo que viene de afuera: lo de Notion trae la suya (columna Calendario); lo demás, la de su calendario.
+const extCat = (v, meta) => (v && (v.cat === "trabajo" || v.cat === "personal") ? v.cat : meta.cat);
 function extMeta(k) {
   if (k === "notion") return notionOn() ? { name: "Notion", kind: "Notion", cat: "trabajo" } : null;
   const c = cals().find((x) => x.id === k);
@@ -208,7 +195,7 @@ const evCat = (src, e) => (src === "pareja" ? "pareja" : spaceOf(e));
 
 /* ---------- Qué hay cada día ---------- */
 const byTime = (a, b) => (a.allDay === b.allDay ? (toMin(a.time) ?? -1) - (toMin(b.time) ?? -1) || String(a.title).localeCompare(String(b.title)) : a.allDay ? -1 : 1);
-// cats: qué categorías (por omisión, las del filtro). extras: también pendientes, requisiciones y cumpleaños.
+// cats: qué categorías (por omisión, las del filtro). extras: también pendientes y cumpleaños.
 function dayItems(iso, { cats = S.show, extras = S.extras } = {}) {
   const out = [];
   for (const src of ["mio", "pareja"]) {
@@ -229,16 +216,17 @@ function dayItems(iso, { cats = S.show, extras = S.extras } = {}) {
   }
   for (const [k, x] of Object.entries(S.ext)) {
     const meta = extMeta(k);
-    if (!meta || !cats.has(meta.cat)) continue;
+    if (!meta) continue;
     for (const v of x.events || []) {
       if (!(v.date === iso || (v.endDate && v.date <= iso && iso <= v.endDate))) continue;
+      const cat = extCat(v, meta);
+      if (!cats.has(cat)) continue;
       const first = v.date === iso, multi = !!(v.endDate && v.endDate > v.date), timed = !v.allDay && first && !multi;
       const d = timed && toMin(v.endTime) > toMin(v.time) ? toMin(v.endTime) - toMin(v.time) : null;
-      out.push({ kind: "ext", src: k, id: v.id, cat: meta.cat, color: catColor(meta.cat), span: multi ? { s: v.date, e: v.endDate } : null, title: v.title, time: timed ? v.time : "", dur: d, allDay: !timed, place: v.place, srcKind: meta.kind });
+      out.push({ kind: "ext", src: k, id: v.id, cat, color: catColor(cat), span: multi ? { s: v.date, e: v.endDate } : null, title: v.title, time: timed ? v.time : "", dur: d, allDay: !timed, place: v.place, srcKind: meta.kind });
     }
   }
   if (extras.has("todo")) for (const t of S.todos) if (!t.done && t.due === iso && cats.has(spaceOf(t))) out.push({ kind: "todo", id: t.id, cat: spaceOf(t), color: catColor(spaceOf(t)), title: t.t, time: t.time || "", allDay: !t.time });
-  if (extras.has("req") && cats.has("trabajo")) for (const r of S.reqs) if (isOpenReq(r) && r.due === iso) out.push({ kind: "req", id: r.id, cat: "trabajo", color: catColor("trabajo"), title: "Meter: " + (r.t || "requisición"), allDay: true });
   if (extras.has("cumple") && cats.has("personal")) for (const c of S.cumples) if (cumpleOn(c, iso)) { const age = cumpleAge(c, iso); out.push({ kind: "cumple", id: c.id, cat: "personal", color: catColor("personal"), title: `Cumpleaños de ${c.name}${age ? ` (${age})` : ""}`, allDay: true }); }
   return out.sort(byTime);
 }
@@ -248,7 +236,6 @@ function sortTodos(list) {
   const t = todayISO(), grp = (x) => (x.due ? (x.due < t ? 0 : x.due === t ? 1 : 2) : 3);
   return list.slice().sort((a, b) => grp(a) - grp(b) || (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0) || String(a.due || "").localeCompare(String(b.due || "")) || (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999) || (a.createdAt || 0) - (b.createdAt || 0));
 }
-const sortReqs = (list) => list.slice().sort((a, b) => (a.due ? 0 : 1) - (b.due ? 0 : 1) || String(a.due || "").localeCompare(String(b.due || "")) || (b.urgente ? 1 : 0) - (a.urgente ? 1 : 0) || (a.createdAt || 0) - (b.createdAt || 0));
 function dueInfo(iso, time) {
   if (!iso) return { t: "", c: "" };
   const d = diffDays(todayISO(), iso), tm = time ? " · " + fTimeS(time) : "";
@@ -257,14 +244,6 @@ function dueInfo(iso, time) {
   if (d === 1) return { t: "Mañana" + tm, c: "" };
   if (d < 7) return { t: cap(DIAS3[parse(iso).getDay()]) + tm, c: "" };
   return { t: fShort(iso) + tm, c: "" };
-}
-function reqDue(r) {
-  if (!r.due) return { t: "", c: "" };
-  const d = diffDays(todayISO(), r.due);
-  if (d < 0) return { t: `Atrasada ${-d} d`, c: "late" };
-  if (d === 0) return { t: "Meter hoy", c: "today" };
-  if (d === 1) return { t: "Mañana", c: "" };
-  return { t: fShort(r.due), c: "" };
 }
 function cumpleWhen(c, from = todayISO()) {
   const next = cumpleNext(c, from); if (!next) return { next: null, t: "", d: 9999 };
@@ -288,7 +267,7 @@ const me = () => S.user?.uid || (S.demo ? "demo" : "");
 const colRef = (c) => fb.F.collection(fb.db, "oficina", me(), c);
 const docRef = (c, id) => fb.F.doc(fb.db, "oficina", me(), c, id);
 const profRef = () => fb.F.doc(fb.db, "oficina", me());
-const LISTS = { eventos: "events", pendientes: "todos", requis: "reqs", cumples: "cumples" };
+const LISTS = { eventos: "events", pendientes: "todos", cumples: "cumples" };
 const clean = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined));
 function writeErr(e) { console.error(e); toast(e && e.code === "permission-denied" ? "Firebase no dio permiso: faltan las reglas nuevas." : "No se pudo guardar. Revisa tu internet."); }
 // Guarda sin esperar a internet: Firestore lo sube cuando haya conexión.
@@ -355,7 +334,6 @@ function listen() {
   const sub = (c, set) => unsubs.push(F.onSnapshot(colRef(c), (q) => { set(q.docs.map((d) => ({ id: d.id, ...d.data() }))); schedule(); }, fail));
   sub("eventos", (v) => (S.events = v));
   sub("pendientes", (v) => (S.todos = v));
-  sub("requis", (v) => (S.reqs = v));
   sub("cumples", (v) => (S.cumples = v));
   unsubs.push(F.onSnapshot(colRef("externos"), (q) => { S.ext = Object.fromEntries(q.docs.map((d) => [d.id, d.data()])); schedule(); }, () => {}));
   // Calendario de pareja: el espacio de Nuestros Planes donde estás.
@@ -369,7 +347,7 @@ function listen() {
 }
 function newProfile() {
   return { name: firstName(S.user?.displayName), tz: deviceTz(), areas: DEFAULT_AREAS, cals: [], notion: { db: "", on: false }, feed: { on: false },
-    avisos: { resumen: true, hora: "08:00", dias: [1, 2, 3, 4, 5], eventos: true, pendientes: true, requis: true, cumples: true }, createdAt: Date.now() };
+    avisos: { resumen: true, hora: "08:00", dias: [1, 2, 3, 4, 5], eventos: true, pendientes: true, cumples: true }, createdAt: Date.now() };
 }
 function createProfile() { fb.F.setDoc(profRef(), newProfile(), { merge: true }).catch((e) => { S.error = e && e.code === "permission-denied" ? "Firebase no dio permiso. Faltan las reglas nuevas de Firestore (con “oficina”)." : "No se pudo crear tu agenda."; render(); }); }
 let raf = 0;
@@ -410,27 +388,23 @@ function demoData() {
       { id: id(), t: "Pagar la luz", due: t, area: "pagos", space: "personal", createdAt: now - 6e6 },
       { id: id(), t: "Comprar regalo de cumpleaños", due: d(4), space: "personal", createdAt: now - 4e5 },
     ],
-    reqs: [
-      { id: id(), t: "Tóner HP 85A", qty: "4", unit: "piezas", prov: "Office Depot", monto: 3200, area: "compras", due: d(1), estado: "pormeter", createdAt: now - 6e6 },
-      { id: id(), t: "Sillas ergonómicas", qty: "2", unit: "piezas", prov: "Muebles Ofik", monto: 8900, area: "compras", due: d(5), estado: "pormeter", urgente: true, createdAt: now - 4e6 },
-      { id: id(), t: "Licencias de Adobe Acrobat", qty: "5", unit: "licencias", prov: "Adobe", monto: 7450, area: "ti", estado: "metida", folio: "REQ-2026-0412", metidaEl: d(-3), createdAt: now - 7e6 },
-    ],
     cumples: [
       { id: id(), name: "Ana", dia: dd, mes: mm, anio: 1995 },
       { id: id(), name: "Mamá", dia: Math.min(dd + 13, 28), mes: mm, anio: 1966 },
       { id: id(), name: "Luis", dia: 21, mes: (mm % 12) + 1, anio: 1994 },
     ],
     ext: { cdemo: { events: [{ id: "x3", title: "Gym", date: t, time: "19:30", endTime: "20:30" }, { id: "x4", title: "Gym", date: d(2), time: "19:30", endTime: "20:30" }] },
-      notion: { events: [{ id: "n1", title: "Revisión de OKRs", date: d(1), time: "16:00", endTime: "17:00", allDay: false, url: "https://www.notion.so/" }] } },
+      notion: { events: [{ id: "n1", title: "Revisión de OKRs", date: d(1), time: "16:00", endTime: "17:00", allDay: false, url: "https://www.notion.so/", cat: "trabajo" },
+        { id: "n2", title: "Desayuno con Caro", date: d(2), time: "09:30", endTime: "10:30", allDay: false, url: "https://www.notion.so/", cat: "personal" }] } },
   };
 }
-function demoSave() { if (S.demo) localStore(DEMO_KEY, JSON.stringify({ prof: S.prof, events: S.events, pareja: S.pareja, todos: S.todos, reqs: S.reqs, cumples: S.cumples, ext: S.ext })); }
+function demoSave() { if (S.demo) localStore(DEMO_KEY, JSON.stringify({ prof: S.prof, events: S.events, pareja: S.pareja, todos: S.todos, cumples: S.cumples, ext: S.ext })); }
 function startDemo() {
   let data = null;
   try { data = JSON.parse(localStore(DEMO_KEY) || "null"); } catch (e) {}
   if (!data || !data.prof) data = demoData();
   Object.assign(S, { demo: true, user: null, prof: data.prof, events: data.events || [], pareja: data.pareja || [], couple: { id: "demo", members: ["demo", "otra"], names: {} }, parejaState: "ok",
-    todos: data.todos || [], reqs: data.reqs || [], cumples: data.cumples || [], ext: data.ext || {}, error: "" });
+    todos: data.todos || [], cumples: data.cumples || [], ext: data.ext || {}, error: "" });
   localStore("oficina.modo", "demo");
   render();
 }
@@ -440,7 +414,6 @@ function endDemo() { localStore("oficina.modo", null); localStore(DEMO_KEY, null
 const TABS = [
   { k: "calendario", l: "Calendario", i: "cal", add: () => openEvent(null, { date: S.sel }) },
   { k: "pendientes", l: "Pendientes", i: "todo", add: () => openTodo(null, { space: S.todoCat === "personal" ? "personal" : "trabajo" }), count: () => S.todos.filter((t) => !t.done).length },
-  { k: "requis", l: "Requisiciones", short: "Requis", i: "clip", add: () => openReq(), count: () => S.reqs.filter(isOpenReq).length },
   { k: "cumples", l: "Cumpleaños", short: "Cumples", i: "gift", add: () => openCumple() },
   { k: "ajustes", l: "Ajustes", i: "gear" },
 ];
@@ -448,9 +421,8 @@ function route() {
   const [v, arg, arg2] = decodeURIComponent(location.hash.slice(1)).split("/");
   if (v === "evento") return { v: "calendario", open: "evento", id: arg };
   if (v === "pendiente") return { v: "pendientes", open: "pendiente", id: arg };
-  if (v === "requi") return { v: "requis", open: "requi", id: arg };
   // Links de las versiones de antes (avisos ya enviados): #inicio, #trabajo/…, #personal/…
-  if (v === "trabajo" || v === "personal") return { v: arg === "pendientes" ? "pendientes" : arg === "requis" ? "requis" : arg === "cumples" ? "cumples" : "calendario" };
+  if (v === "trabajo" || v === "personal") return { v: arg === "pendientes" ? "pendientes" : arg === "cumples" ? "cumples" : "calendario" };
   return { v: TABS.some((t) => t.k === v) ? v : "calendario" };
 }
 const go = (h) => { if (location.hash !== "#" + h) location.hash = h; else render(); };
@@ -463,7 +435,7 @@ function render() {
   if (!S.prof) { app.innerHTML = `<div class="loading">Abriendo tu agenda…</div>`; return; }
   const r = route(), tab = TABS.find((t) => t.k === r.v) || TABS[0];
   const a = document.activeElement, keep = a && app.contains(a) && a.id ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
-  const content = { calendario: viewCalendario, pendientes: viewTodos, requis: viewReqs, cumples: viewCumples, ajustes: viewAjustes }[tab.k]();
+  const content = { calendario: viewCalendario, pendientes: viewTodos, cumples: viewCumples, ajustes: viewAjustes }[tab.k]();
   app.innerHTML = shell(tab, content);
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
   document.title = tab.k === "calendario" ? "Mi Agenda" : `${tab.l} · Mi Agenda`;
@@ -476,13 +448,12 @@ function tryPendingOpen() {
   if (r.open === "evento") {
     if (r.id.startsWith("pareja-")) { src = "pareja"; found = findEv("pareja", r.id.slice(7)); }
     else found = findEv("mio", r.id);
-  } else found = r.open === "pendiente" ? S.todos.find((t) => t.id === r.id) : S.reqs.find((q) => q.id === r.id);
+  } else if (r.open === "pendiente") found = S.todos.find((t) => t.id === r.id);
   if (!found) { if (S.demo || (S._loadedAt && Date.now() - S._loadedAt > 5000)) pendingOpen = null; return; }
   pendingOpen = null;
   history.replaceState(null, "", "#" + r.v);
   if (r.open === "evento") { S.sel = nextStart(found, todayISO()) || found.date; S.month = S.sel.slice(0, 7); render(); openEventDetail(src, found.id, S.sel); }
   else if (r.open === "pendiente") { render(); openTodo(found.id); }
-  else { render(); openReq(found.id); }
 }
 function avatarHtml() {
   const ph = S.user?.photoURL, n = S.prof?.name || S.user?.displayName || (S.demo ? "Demo" : "");
@@ -508,14 +479,14 @@ function shell(tab, content) {
 // Qué abre cada cosa al tocarla.
 const actAttrs = (x, iso) => (x.kind === "ev" || x.kind === "fase" ? `data-act="ev" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.kind === "fase" ? x.evDate : x.occ || iso}"`
   : x.kind === "ext" ? `data-act="ext" data-src="${esc(x.src)}" data-id="${esc(x.id)}"` : x.kind === "todo" ? `data-act="todo" data-id="${esc(x.id)}"`
-    : x.kind === "req" ? `data-act="req" data-id="${esc(x.id)}"` : `data-act="cumple" data-id="${esc(x.id)}"`);
+ : `data-act="cumple" data-id="${esc(x.id)}"`);
 function itemRow(x, iso) {
   const t = todayISO(), nm = nowMin();
   const st = toMin(x.time), en = st != null ? st + (x.dur || 30) : null;
   const past = iso === t && st != null && en <= nm && !x.done, now = iso === t && st != null && st <= nm && nm < en && !x.done;
   const when = x.span ? `Del ${fShort(x.span.s)} al ${fShort(x.span.e)}` : x.allDay ? "Todo el día" : [fTime(x.time), x.dur ? fDur(x.dur) : ""].filter(Boolean).join(" · ");
   const meta = [x.done ? "Listo" : "", x.kind === "fase" ? `Fase de ${x.parent}` : catLabel(x.cat), when, x.place, x.nFases ? `${x.nHechas}/${x.nFases} fases` : ""].filter(Boolean).join(" · ");
-  const side = x.kind === "ext" ? esc(x.srcKind) : x.kind === "todo" ? "Pendiente" : x.kind === "req" ? "Requi" : x.kind === "cumple" ? I("gift") : x.kind === "fase" ? I("steps") : x.repeat && x.repeat !== "no" ? I("repeat") : "";
+  const side = x.kind === "ext" ? esc(x.srcKind) : x.kind === "todo" ? "Pendiente" : x.kind === "cumple" ? I("gift") : x.kind === "fase" ? I("steps") : x.repeat && x.repeat !== "no" ? I("repeat") : "";
   const can = x.kind === "ev" || x.kind === "fase";
   const doneAct = x.kind === "ev" ? `data-act="ev-done" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.occ}"` : `data-act="fase-quick" data-src="${x.src}" data-id="${esc(x.id)}" data-fid="${esc(x.fid)}"`;
   return `<div class="itw ${can ? "chk" : ""}"><button class="it ${past ? "past" : ""} ${now ? "now" : ""} ${x.done ? "done" : ""}" ${actAttrs(x, iso)} style="--c:${x.color}">
@@ -531,19 +502,11 @@ function todoRow(t, { showCat = false } = {}) {
     <button class="tx" data-act="todo" data-id="${esc(t.id)}"><b>${t.urgente && !t.done ? '<span class="urg">!</span>' : ""}${esc(t.t)}</b>${meta ? `<small>${meta}</small>` : ""}</button>
     <span class="due ${t.done ? "" : di.c}">${t.done ? "Hecho" : esc(di.t)}</span></div>`;
 }
-function reqRow(r) {
-  const est = ESTADOS[r.estado] || ESTADOS.pormeter, d = reqDue(r), a = area(r.area);
-  const meta = [r.folio ? `Folio ${r.folio}` : "", r.qty ? `${r.qty} ${r.unit || ""}`.trim() : "", r.prov, r.monto ? mxn(num(r.monto)) : "", a ? a.l : ""].filter(Boolean).join(" · ");
-  return `<div class="req">
-    ${est.next ? `<button class="cb" data-act="req-next" data-id="${esc(r.id)}" aria-label="${esc(est.nextL)}" title="${esc(est.nextL)}">${I("check")}</button>` : `<span class="cb" style="background:var(--ink);border-color:var(--ink);color:var(--bg)">${I("check")}</span>`}
-    <button class="tx" data-act="req" data-id="${esc(r.id)}"><b>${r.urgente && isOpenReq(r) ? '<span class="urg">! </span>' : ""}${esc(r.t || "Requisición")}</b>${meta ? `<small>${esc(meta)}</small>` : ""}</button>
-    <span class="end">${isOpenReq(r) && d.t ? `<span class="due ${d.c}">${esc(d.t)}</span>` : ""}${(r.estado || "pormeter") !== "pormeter" ? `<span class="state ${esc(r.estado)}"><i class="dot" style="background:${est.c}"></i>${esc(est.l)}</span>` : ""}</span></div>`;
-}
 
 /* ---------- Calendario (pantalla principal) ---------- */
-// Una semana del mes: los días al fondo y encima las barras en renglones (carriles). Lo que dura varios días
-// es una sola barra que cruza esos días; si viene de la semana anterior o sigue en la siguiente, su orilla queda recta.
-const MAX_LANES = 4;
+// Una semana del mes: una cuadrícula con los días al fondo y las actividades en renglones (carriles) encima.
+// Siempre se ven todas: la semana crece según lo que tenga. Lo que dura varios días es una sola barra que cruza
+// esos días; si viene de la semana anterior o sigue en la siguiente, su orilla queda recta.
 function weekHtml(ws, t) {
   const days = Array.from({ length: 7 }, (_, i) => addDays(ws, i)), we = days[6];
   const spans = new Map(), singles = days.map(() => []);
@@ -557,33 +520,24 @@ function weekHtml(ws, t) {
   [...spans.values()].sort((a, b) => a.s.localeCompare(b.s) || diffDays(b.s, b.e) - diffDays(a.s, a.e)).forEach((sp) => {
     const c0 = diffDays(ws, sp.s), c1 = diffDays(ws, sp.e);
     let lane = 0;
-    while (lane < 30) { let free = true; for (let c = c0; c <= c1; c++) if (used[c].has(lane)) free = false; if (free) break; lane++; }
+    for (;;) { let free = true; for (let c = c0; c <= c1; c++) if (used[c].has(lane)) free = false; if (free) break; lane++; }
     for (let c = c0; c <= c1; c++) { used[c].add(lane); total[c]++; }
     bars.push({ x: sp.x, iso: sp.x.span.s, c0, c1, lane, span: true, cl: sp.x.span.s < ws, cr: sp.x.span.e > we });
   });
   singles.forEach((list, c) => list.forEach(({ x, iso }) => { let lane = 0; while (used[c].has(lane)) lane++; used[c].add(lane); bars.push({ x, iso, c0: c, c1: c, lane }); }));
-  let shown = bars.filter((b) => b.lane < MAX_LANES);
-  // Si en un día no cabe todo, el último renglón dice "+N más" (si no lo ocupa una barra larga).
-  const more = [];
-  days.forEach((iso, c) => {
-    const vis = shown.filter((b) => b.c0 <= c && c <= b.c1).length;
-    if (total[c] <= vis) return;
-    const last = shown.find((b) => b.lane === MAX_LANES - 1 && b.c0 <= c && c <= b.c1);
-    if (last && !last.span) shown = shown.filter((b) => b !== last);
-    if (!last || !last.span) more.push({ c, iso, n: total[c] - shown.filter((b) => b.c0 <= c && c <= b.c1).length });
-  });
+  const lanes = Math.max(1, ...bars.map((b) => b.lane + 1));
   const barHtml = (b) => {
     const x = b.x, cls = ["bar", b.span ? "span" : "", b.cl ? "cl" : "", b.cr ? "cr" : "", x.done ? "done" : "", x.kind === "fase" ? "fase" : ""].filter(Boolean).join(" ");
-    return `<button class="${cls}" ${actAttrs(x, b.iso)} style="grid-column:${b.c0 + 1} / ${b.c1 + 2};grid-row:${b.lane + 1};--c:${x.color}" title="${esc(x.title)}"><span>${x.done ? "✓ " : ""}${x.time && !b.span ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span></button>`;
+    return `<button class="${cls}" ${actAttrs(x, b.iso)} style="grid-column:${b.c0 + 1} / ${b.c1 + 2};grid-row:${b.lane + 2};--c:${x.color}" title="${esc(x.title)}"><span>${x.done ? "✓ " : ""}${x.time && !b.span ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span></button>`;
   };
-  const cells = days.map((iso, c) => `<button class="cell ${iso.slice(0, 7) !== S.month ? "out" : ""} ${iso === t ? "today" : ""} ${iso === S.sel ? "sel" : ""}" data-act="day" data-date="${iso}" aria-label="${esc(fLong(iso))}${total[c] ? ", " + plural(total[c], "cosa", "cosas") : ""}"><span class="n">${parse(iso).getDate()}</span></button>`).join("");
-  return `<div class="wk"><div class="wk-bg">${cells}</div><div class="wk-ev">${shown.map(barHtml).join("")}${more.map((m) => `<button class="bar more" data-act="day" data-date="${m.iso}" style="grid-column:${m.c + 1};grid-row:${MAX_LANES}">+${m.n} más</button>`).join("")}</div></div>`;
+  const cells = days.map((iso, c) => `<button class="cell ${iso.slice(0, 7) !== S.month ? "out" : ""} ${iso === t ? "today" : ""} ${iso === S.sel ? "sel" : ""}" data-act="day" data-date="${iso}" style="grid-column:${c + 1}" aria-label="${esc(fLong(iso))}${total[c] ? ", " + plural(total[c], "cosa", "cosas") : ""}"><span class="n">${parse(iso).getDate()}</span></button>`).join("");
+  return `<div class="wk" style="grid-template-rows:var(--nh) repeat(${lanes}, var(--lh)) minmax(var(--pb), 1fr)">${cells}${bars.map(barHtml).join("")}</div>`;
 }
 function viewCalendario() {
   const t = todayISO();
   const [y, m] = S.month.split("-").map(Number);
   const catChips = CAT_KEYS.map((k) => `<button class="cat ${S.show.has(k) ? "" : "off"}" data-act="cat" data-k="${k}" style="--c:${catColor(k)}" aria-pressed="${S.show.has(k)}"><i></i>${esc(catLabel(k))}</button>`).join("");
-  const extraChips = [["todo", "Pendientes"], ["req", "Requisiciones"], ["cumple", "Cumpleaños"]].map(([k, l]) => `<button class="xtra" data-act="extra" data-k="${k}" aria-pressed="${S.extras.has(k)}">${I("check")}${l}</button>`).join("");
+  const extraChips = [["todo", "Pendientes"], ["cumple", "Cumpleaños"]].map(([k, l]) => `<button class="xtra" data-act="extra" data-k="${k}" aria-pressed="${S.extras.has(k)}">${I("check")}${l}</button>`).join("");
   // Cumpleaños del mes que se está viendo
   const bds = S.cumples.filter((c) => Number(c.mes) === m).map((c) => ({ c, iso: cumpleDate(c, y) })).filter((x) => x.iso).sort((a, b) => a.iso.localeCompare(b.iso));
   const bdBar = `<div class="bdays"><p class="eyebrow">Cumpleaños de ${esc(MESES[m - 1])}</p>${bds.length
@@ -650,19 +604,6 @@ function viewTodos() {
   return head + addLine + (groups.length ? groups.map((g) => `<div class="sub-h group-h"><p class="eyebrow" ${g.c ? `style="color:${g.c}"` : ""}>${g.l} · ${g.items.length}</p></div>${g.items.map((x) => todoRow(x, { showCat })).join("")}`).join("") : `<p class="none">Nada por aquí.</p>`);
 }
 
-/* ---------- Requisiciones ---------- */
-function viewReqs() {
-  const by = (f) => S.reqs.filter((r) => f.has.includes(r.estado || "pormeter"));
-  const open = S.reqs.filter(isOpenReq), total = open.reduce((s, r) => s + num(r.monto), 0);
-  const cur = REQ_FILTERS.find((f) => f.k === S.reqF) || REQ_FILTERS[0];
-  let list = by(cur);
-  list = cur.k === "pormeter" ? sortReqs(list) : cur.k === "recibida" ? list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0)).slice(0, 30) : list.sort((a, b) => String(b.metidaEl || "").localeCompare(String(a.metidaEl || "")));
-  return `<div class="space-h"><h1 class="display">Requisiciones</h1><button class="btn btn-ink" data-act="fab">${I("plus")}Requisición</button></div>
-    <div class="totals" style="margin-top:18px"><span><b>${open.length}</b>por meter${total ? ` · ${esc(mxn(total))}` : ""}</span><span><b>${by(REQ_FILTERS[1]).length}</b>metidas</span><span><b>${by(REQ_FILTERS[2]).length}</b>autorizadas</span></div>
-    <div class="bar"><div class="chips">${REQ_FILTERS.map((f) => `<button class="chip" data-act="reqF" data-v="${f.k}" aria-pressed="${cur.k === f.k}">${esc(f.l)} <span class="n">${by(f).length}</span></button>`).join("")}</div></div>
-    ${list.length ? list.map(reqRow).join("") : `<p class="none">${cur.k === "pormeter" ? "Nada por meter." : "Ninguna."}</p>`}`;
-}
-
 /* ---------- Cumpleaños ---------- */
 function viewCumples() {
   const t = todayISO();
@@ -686,7 +627,7 @@ function viewCumples() {
 /* ---------- Ajustes ---------- */
 function viewAjustes() {
   const p = S.prof || {};
-  const av = { resumen: true, hora: "08:00", dias: [1, 2, 3, 4, 5], eventos: true, pendientes: true, requis: true, cumples: true, ...(p.avisos || {}) };
+  const av = { resumen: true, hora: "08:00", dias: [1, 2, 3, 4, 5], eventos: true, pendientes: true, cumples: true, ...(p.avisos || {}) };
   const theme = document.documentElement.getAttribute("data-theme") || "auto";
   const sw = (act, on, label) => `<label class="sw"><input type="checkbox" data-change="${act}" ${on ? "checked" : ""} aria-label="${esc(label)}"><span></span></label>`;
   const calRows = cals().map((c) => {
@@ -722,25 +663,24 @@ function viewAjustes() {
       <h2>Avisos al cel</h2>
       <p>Te llegan aunque la app esté cerrada. Cada fase avisa igual que su actividad. Pueden llegar unos minutos tarde.</p>
       <div class="set-row"><div class="sx"><b>En este dispositivo</b><span>${esc(pushStateText())}</span></div><button class="btn btn-sm btn-ink" data-act="push">${typeof Notification !== "undefined" && Notification.permission === "granted" && localStore("oficina.push") ? "Probar" : "Activar"}</button></div>
-      <div class="set-row"><div class="sx"><b>Resumen del día</b><span>Actividades, pendientes, requisiciones y cumpleaños de hoy.</span></div>${sw("av-resumen", av.resumen, "Resumen del día")}</div>
+      <div class="set-row"><div class="sx"><b>Resumen del día</b><span>Actividades, pendientes y cumpleaños de hoy.</span></div>${sw("av-resumen", av.resumen, "Resumen del día")}</div>
       ${av.resumen ? `<div class="set-row"><div class="sx"><b>Hora y días</b><div class="chips" style="margin-top:8px">${[1, 2, 3, 4, 5, 6, 0].map((dd) => `<button class="chip" data-act="av-dia" data-v="${dd}" aria-pressed="${av.dias.includes(dd)}" aria-label="${DIAS[dd]}" style="width:34px;justify-content:center;padding:8px 0">${DIAS1[dd]}</button>`).join("")}</div></div>
         <input class="input" type="time" data-change="av-hora" value="${esc(av.hora)}" style="width:130px" aria-label="Hora del resumen"></div>` : ""}
       <div class="set-row"><div class="sx"><b>Actividades y fases</b><span>Según lo que elijas en cada actividad (por omisión, 30 min antes).</span></div>${sw("av-eventos", av.eventos !== false, "Avisos de actividades")}</div>
       <div class="set-row"><div class="sx"><b>Pendientes con hora</b><span>30 minutos antes.</span></div>${sw("av-pendientes", av.pendientes !== false, "Avisos de pendientes")}</div>
-      <div class="set-row"><div class="sx"><b>Requisiciones</b><span>Un día antes de la fecha para meterlas.</span></div>${sw("av-requis", av.requis !== false, "Avisos de requisiciones")}</div>
       <div class="set-row"><div class="sx"><b>Cumpleaños</b><span>Un día antes y el mismo día.</span></div>${sw("av-cumples", av.cumples !== false, "Avisos de cumpleaños")}</div>
     </section>
 
     <section class="set">
       <h2>Áreas</h2>
-      <p>Para separar tus pendientes y requisiciones.</p>
+      <p>Para separar tus pendientes.</p>
       <p class="eyebrow" style="margin:10px 0 8px">Trabajo</p>${areaChips("trabajo")}
       <p class="eyebrow" style="margin:16px 0 8px">Personal</p>${areaChips("personal")}
     </section>
 
     <section class="set">
       <h2>Calendarios de Apple y Google</h2>
-      <p>Tráelos al calendario y elige si cuentan como Trabajo (azul) o Personal (verde).</p>
+      <p>Tráelos al calendario y elige si cuentan como Trabajo (azul) o Personal (morado).</p>
       ${calRows}
       <div class="set-row"><button class="btn btn-block" data-act="cal-add">${I("plus")}Agregar un calendario</button></div>
       <details class="how"><summary>¿De dónde saco el link?</summary><ol>
@@ -751,15 +691,16 @@ function viewAjustes() {
     </section>
 
     <section class="set">
-      <h2>Notion (trabajo)</h2>
-      <p>Tus actividades de <b>trabajo</b> se copian a una base de Notion, y lo que agregues con fecha en esa base aparece como Trabajo.</p>
+      <h2>Notion</h2>
+      <p>Lo que agregues con fecha en tu base de Notion sale en el calendario: en <b style="color:${catColor("trabajo")}">Trabajo</b> o en <b style="color:${catColor("personal")}">Personal</b> según su columna <b>Calendario</b> (yo la agrego a la base). Tus actividades de trabajo de la app también se copian allá; lo personal no.</p>
+      ${notionOn() ? `<div class="set-row"><div class="sx"><b>Si no dice Calendario</b><span>A dónde va lo de Notion con esa columna vacía.</span></div><div class="seg">${["trabajo", "personal"].map((k) => `<button data-act="notion-cat" data-v="${k}" aria-pressed="${(p.notion?.cat === "personal" ? "personal" : "trabajo") === k}"><i class="dot" style="background:${catColor(k)};margin-right:6px"></i>${catLabel(k)}</button>`).join("")}</div></div>` : ""}
       ${notionOn() ? `<div class="set-row"><div class="sx"><b>Conectado</b>${notionTxt}</div><button class="btn btn-sm" data-act="notion-off">Desconectar</button></div>` : ""}
       <div class="field"><span class="fl">Link de la base de datos</span><div style="display:flex;gap:8px"><input class="input" id="setNotion" value="${esc(p.notion?.db || "")}" placeholder="https://www.notion.so/…"><button class="btn btn-ink" data-act="notion-save">Guardar</button></div></div>
     </section>
 
     <section class="set">
       <h2>Ver Mi Agenda en Apple Calendar</h2>
-      <p>Un calendario con tus actividades (y sus fases), lo de pareja, pendientes con fecha, requisiciones y cumpleaños, para suscribirte desde el iPhone, la Mac o Google.</p>
+      <p>Un calendario con tus actividades (y sus fases), lo de pareja, pendientes con fecha y cumpleaños, para suscribirte desde el iPhone, la Mac o Google.</p>
       <div class="set-row"><div class="sx"><b>Publicar mi calendario</b>${feedOn ? (fst.url ? `<span class="st-ok">Listo · ${esc(ago(fst.at))}</span>` : fst.error ? `<span class="st-err">${esc(fst.error)}</span>` : `<span>Preparándolo…</span>`) : `<span>Apagado.</span>`}</div>${sw("feed", feedOn, "Publicar mi calendario")}</div>
       ${feedOn && fst.url ? `<div class="copybox"><code>${esc(webcal)}</code><button class="btn btn-sm" data-act="copy" data-v="${esc(webcal)}">${I("copy")}Copiar</button></div>
         <div class="acts" style="margin-top:10px"><a class="btn btn-ink" href="${esc(webcal)}">Suscribirme en este dispositivo</a></div>` : ""}
@@ -809,7 +750,7 @@ function wireSpace(root) {
 function openChooser() {
   const o = (act, icon, txt, extra = "", hint = "") => `<button data-close data-act="${act}" ${extra}>${I(icon)}${txt}${hint ? `<small>${hint}</small>` : ""}</button>`;
   openSheet(`<div class="hd2"><h2>Agregar</h2><button class="icon-btn" data-close aria-label="Cerrar">${I("x")}</button></div>
-    <div class="choose">${o("add-ev", "cal", "Actividad", `data-date="${S.sel}"`, "Trabajo, personal o pareja")}${o("add-todo", "todo", "Pendiente")}${o("add-req", "clip", "Requisición", "", "Trabajo")}${o("add-cumple", "gift", "Cumpleaños")}</div>`);
+    <div class="choose">${o("add-ev", "cal", "Actividad", `data-date="${S.sel}"`, "Trabajo, personal o pareja")}${o("add-todo", "todo", "Pendiente")}${o("add-cumple", "gift", "Cumpleaños")}</div>`);
 }
 
 /* Actividad: categoría, fecha, hora y duración, lugar, avisos, repetición, fases y notas. */
@@ -952,11 +893,11 @@ function openExtDetail(src, id) {
   const x = (S.ext[src]?.events || []).find((v) => v.id === id), meta = extMeta(src);
   if (!x || !meta) return;
   openSheet(`<div class="hd2"><h2>${esc(x.title)}</h2><button class="icon-btn" data-close aria-label="Cerrar">${I("x")}</button></div>
-    <p class="eyebrow" style="color:${catColor(meta.cat)}">${esc(catLabel(meta.cat))} · ${esc(meta.name)}</p>
+    <p class="eyebrow" style="color:${catColor(extCat(x, meta))}">${esc(catLabel(extCat(x, meta)))} · ${esc(meta.name)}</p>
     <div class="detail">
       <div class="dl">${I("clock")}<span>${esc(whenText(x))}</span></div>
       ${x.place ? `<div class="dl">${I("pin")}<span>${esc(x.place)}</span></div>` : ""}
-      <div class="dl">${I("cal")}<span>${src === "notion" ? "Se edita en Notion." : "Se edita en su calendario."}</span></div>
+      <div class="dl">${I("cal")}<span>${src === "notion" ? "Se edita en Notion (para moverlo a Trabajo o Personal, cambia su columna Calendario)." : "Se edita en su calendario."}</span></div>
       ${x.note ? `<div class="note">${esc(x.note)}</div>` : ""}
     </div>
     ${x.url ? `<a class="btn btn-ink btn-block" href="${esc(x.url)}" target="_blank" rel="noopener" style="margin-top:10px">${I("ext")}${src === "notion" ? "Abrir en Notion" : "Abrir link"}</a>` : ""}`);
@@ -1022,59 +963,6 @@ function toggleTodo(id) {
   toast(t.done ? "Lo regresé a pendientes" : "Hecho");
 }
 
-function openReq(id) {
-  const r = id ? S.reqs.find((x) => x.id === id) : null;
-  const v = r ? { ...r } : { t: "", qty: "", unit: "", prov: "", monto: "", area: "", due: "", urgente: false, estado: "pormeter", folio: "", metidaEl: "", link: "", note: "" };
-  openSheet(`<h2>${r ? "Requisición" : "Nueva requisición"}</h2>
-    <label class="field"><span class="fl">¿Qué se pide?</span><input class="input" id="rqT" maxlength="160" value="${esc(v.t)}" placeholder="Ej. Tóner HP 85A" autofocus></label>
-    <div class="r3"><label class="field"><span class="fl">Cantidad</span><input class="input" id="rqQ" maxlength="20" inputmode="decimal" value="${esc(v.qty || "")}"></label>
-      <label class="field"><span class="fl">Unidad</span><input class="input" id="rqU" maxlength="30" value="${esc(v.unit || "")}" placeholder="piezas"></label>
-      <label class="field"><span class="fl">Monto aprox.</span><input class="input" id="rqM" maxlength="15" inputmode="decimal" value="${esc(v.monto || "")}" placeholder="$"></label></div>
-    <div class="r2"><label class="field"><span class="fl">Proveedor</span><input class="input" id="rqP" maxlength="80" value="${esc(v.prov || "")}"></label>
-      <label class="field"><span class="fl">¿Para cuándo meterla?</span><input class="input" type="date" id="rqD" value="${esc(v.due || "")}"></label></div>
-    <div class="field"><span class="fl">Área / centro de costos</span><div class="chips">${areaChipsHtml(v.area, "trabajo")}</div></div>
-    <div class="inline" style="margin:10px 0">Urgente<label class="sw"><input type="checkbox" id="rqUrg" ${v.urgente ? "checked" : ""}><span></span></label></div>
-    <div class="field"><span class="fl">¿Cómo va?</span><div class="chips">${Object.entries(ESTADOS).map(([k, e]) => `<button type="button" class="chip" data-est data-v="${k}" aria-pressed="${(v.estado || "pormeter") === k}"><i class="dot" style="background:${e.c}"></i>${esc(e.l)}</button>`).join("")}</div></div>
-    <div class="r2" id="rqFolW" ${(v.estado || "pormeter") === "pormeter" ? 'style="display:none"' : ""}><label class="field"><span class="fl">Folio</span><input class="input" id="rqF" maxlength="40" value="${esc(v.folio || "")}"></label>
-      <label class="field"><span class="fl">Se metió el</span><input class="input" type="date" id="rqME" value="${esc(v.metidaEl || "")}"></label></div>
-    <label class="field"><span class="fl">Link (cotización, sistema…)</span><input class="input" id="rqL" maxlength="500" inputmode="url" value="${esc(v.link || "")}" placeholder="https://"></label>
-    <label class="field"><span class="fl">Notas</span><textarea class="input" id="rqN" maxlength="2000">${esc(v.note || "")}</textarea></label>
-    ${v.link ? `<a class="btn btn-block" href="${esc(v.link)}" target="_blank" rel="noopener">${I("ext")}Abrir el link</a>` : ""}
-    <div class="acts">${r ? `<button class="btn del" id="rqDel">${I("trash")}Borrar</button>` : ""}<button class="btn" data-close>Cancelar</button><button class="btn btn-ink" id="rqOk">Guardar</button></div>`,
-  (root) => {
-    wireChips(root, "[data-ar]");
-    wireChips(root, "[data-est]", { onChange: (k) => { $("#rqFolW", root).style.display = k === "pormeter" ? "none" : ""; if (k !== "pormeter" && !$("#rqME", root).value) $("#rqME", root).value = todayISO(); } });
-    $("#rqOk", root).addEventListener("click", () => {
-      const t = $("#rqT", root).value.trim();
-      if (!t) { $("#rqT", root).focus(); toast("¿Qué se pide?"); return; }
-      const due = $("#rqD", root).value, estado = pressed(root, "[data-est]")[0] || "pormeter", link = $("#rqL", root).value.trim();
-      put("requis", r ? r.id : null, { t, qty: $("#rqQ", root).value.trim(), unit: $("#rqU", root).value.trim(), monto: num($("#rqM", root).value) || 0, prov: $("#rqP", root).value.trim(),
-        due: ISO.test(due) ? due : "", area: pressed(root, "[data-ar]")[0] || "", urgente: $("#rqUrg", root).checked, estado, folio: $("#rqF", root).value.trim(),
-        metidaEl: estado === "pormeter" ? "" : $("#rqME", root).value || todayISO(), link: link ? safeUrl(link) : "", note: $("#rqN", root).value.trim() });
-      closeSheet(); toast(r ? "Requisición actualizada" : "Requisición anotada");
-    });
-    wireDelete($("#rqDel", root), () => { del("requis", r.id); closeSheet(); toast("Requisición borrada"); });
-  });
-}
-function reqNext(id) {
-  const r = S.reqs.find((x) => x.id === id);
-  if (!r) return;
-  const est = ESTADOS[r.estado] || ESTADOS.pormeter;
-  if (!est.next) return;
-  if (est.next === "metida") {
-    openSheet(`<h2>Ya la metiste</h2><p class="sub">${esc(r.t)}</p>
-      <label class="field"><span class="fl">¿Qué folio le dieron? (opcional)</span><input class="input" id="nfF" maxlength="40" value="${esc(r.folio || "")}" autofocus></label>
-      <label class="field"><span class="fl">¿Cuándo?</span><input class="input" type="date" id="nfD" value="${todayISO()}"></label>
-      <div class="acts"><button class="btn" data-close>Cancelar</button><button class="btn btn-ink" id="nfOk">Listo</button></div>`, (root) => {
-      const ok = () => { put("requis", r.id, { estado: "metida", folio: $("#nfF", root).value.trim(), metidaEl: $("#nfD", root).value || todayISO() }); closeSheet(); toast("Marcada como metida"); };
-      $("#nfOk", root).addEventListener("click", ok);
-      $("#nfF", root).addEventListener("keydown", (e) => { if (e.key === "Enter") ok(); });
-    });
-    return;
-  }
-  put("requis", r.id, { estado: est.next });
-  toast(est.next === "autorizada" ? "Autorizada" : "Marcada como recibida");
-}
 
 const MES_IDX = (s) => { const x = plain(s).slice(0, 3); return MES3.findIndex((m) => plain(m) === x) + 1; };
 // Una línea como "Mamá 8/12/1966", "Ana - 21 de diciembre" o "15 ene Luis".
@@ -1229,7 +1117,6 @@ document.addEventListener("click", (ev) => {
     case "fab": { const tab = TABS.find((t) => t.k === r.v) || TABS[0]; tab.add && tab.add(); break; }
     case "add-ev": openEvent(null, { date: d.date || S.sel || todayISO() }); break;
     case "add-todo": openTodo(null, { space: d.space || (S.todoCat === "personal" ? "personal" : "trabajo") }); break;
-    case "add-req": openReq(); break;
     case "add-cumple": openCumple(); break;
     case "ev": openEventDetail(d.src || "mio", d.id, d.date); break;
     case "fase-done": toggleFase(d.src || "mio", d.id, d.fid); break;
@@ -1238,8 +1125,6 @@ document.addEventListener("click", (ev) => {
     case "ext": openExtDetail(d.src, d.id); break;
     case "todo": openTodo(d.id); break;
     case "todo-done": toggleTodo(d.id); break;
-    case "req": openReq(d.id); break;
-    case "req-next": reqNext(d.id); break;
     case "cumple": openCumple(d.id); break;
     case "cumple-bulk": openCumplesBulk(); break;
     case "cat": { if (S.show.has(d.k)) { if (S.show.size > 1) S.show.delete(d.k); else toast("Deja al menos una categoría"); } else S.show.add(d.k); saveSet("agenda.ver", S.show); render(); break; }
@@ -1251,7 +1136,6 @@ document.addEventListener("click", (ev) => {
     case "qcat": S.quickCat = S.quickCat === "trabajo" ? "personal" : "trabajo"; render(); break;
     case "todoF": S.todoF = d.v; render(); break;
     case "todoArea": S.todoArea = d.v; render(); break;
-    case "reqF": S.reqF = d.v; render(); break;
     case "clear-done": { const done = S.todos.filter((t) => t.done && (S.todoCat === "todos" || spaceOf(t) === S.todoCat)); if (!el.dataset.armed) { el.dataset.armed = "1"; el.textContent = `¿Quitar ${plural(done.length, "pendiente hecho", "pendientes hechos")}? Toca otra vez`; return; } done.forEach((t) => del("pendientes", t.id)); toast("Listo"); break; }
     case "theme": document.documentElement.setAttribute("data-theme", d.v); localStore("oficina.tema", d.v); setThemeColor(); render(); break;
     case "save-name": putProf({ name: $("#setName").value.trim().slice(0, 30) }); toast("Guardado"); break;
@@ -1263,6 +1147,7 @@ document.addEventListener("click", (ev) => {
     case "area-edit": openArea(d.k); break;
     case "notion-save": { const v = $("#setNotion").value.trim(); if (v && !/[0-9a-f]{32}/i.test(v.replace(/-/g, ""))) { toast("Ese link no parece de una base de Notion"); return; } putProf({ notion: { db: v, on: !!v } }); toast(v ? "Guardado. En unos minutos se conecta" : "Notion desconectado"); break; }
     case "notion-off": putProf({ notion: { db: "", on: false } }); toast("Notion desconectado"); break;
+    case "notion-cat": putProf({ notion: { cat: d.v } }); toast(`Lo de Notion sin Calendario irá a ${catLabel(d.v)} (en unos minutos)`); break;
     case "copy": navigator.clipboard?.writeText(d.v).then(() => toast("Link copiado"), () => toast("No se pudo copiar")); break;
     case "signout": stopAll(); fb.U.signOut(fb.auth); break;
     case "demo-exit": endDemo(); break;
@@ -1297,7 +1182,7 @@ function renderSignIn() {
   app.innerHTML = `<div class="signin"><div class="signin-in">
     <h1>Mi Agenda</h1>
     <p>Tu trabajo, tu día a día y tus planes en pareja, en un solo calendario.</p>
-    <ul><li><i class="dot" style="background:${catColor("trabajo")}"></i> Trabajo · <i class="dot" style="background:${catColor("personal")}"></i> Personal · <i class="dot" style="background:${catColor("pareja")}"></i> Pareja</li><li>Actividades con hora, duración y fases</li><li>Pendientes, requisiciones y cumpleaños</li><li>Avisos al cel y resumen del día</li></ul>
+    <ul><li><i class="dot" style="background:${catColor("trabajo")}"></i> Trabajo · <i class="dot" style="background:${catColor("personal")}"></i> Personal · <i class="dot" style="background:${catColor("pareja")}"></i> Pareja</li><li>Actividades con hora, duración y fases</li><li>Pendientes y cumpleaños</li><li>Avisos al cel y resumen del día</li></ul>
     <button class="btn btn-ink btn-block g-btn" data-act="signin" style="min-height:48px">${GOOGLE}Entrar con Google</button>
     <button class="btn btn-text btn-block" data-act="demo" style="margin-top:8px">Ver la demo sin cuenta</button>
   </div></div>`;
@@ -1325,12 +1210,12 @@ window.addEventListener("hashchange", () => { closeSheet(); render(); window.scr
 matchMedia("(prefers-color-scheme: dark)").addEventListener?.("change", setThemeColor);
 setThemeColor();
 setInterval(() => { const a = document.activeElement; if (!$("#sheetBg") && !(a && a.tagName === "INPUT" && app.contains(a))) render(); }, 60000);
-// Atajos de la pantalla de inicio (manifest): ?nuevo=actividad | evento | pendiente | personal | requisicion | cumple
+// Atajos de la pantalla de inicio (manifest): ?nuevo=actividad | evento | pendiente | personal | cumple
 const nuevo = new URLSearchParams(location.search).get("nuevo");
 function openNuevo() {
   if (!nuevo) return;
   history.replaceState(null, "", location.pathname + location.hash);
-  setTimeout(() => (nuevo === "evento" || nuevo === "actividad" ? openEvent() : nuevo === "requisicion" ? openReq() : nuevo === "cumple" ? openCumple() : openTodo(null, { space: nuevo === "personal" ? "personal" : "trabajo" })), 50);
+  setTimeout(() => (nuevo === "evento" || nuevo === "actividad" ? openEvent() : nuevo === "cumple" ? openCumple() : openTodo(null, { space: nuevo === "personal" ? "personal" : "trabajo" })), 50);
 }
 // Cuando se publica una versión nueva, el service worker nuevo toma el control y la app se recarga sola
 // (si hay una hoja abierta, espera a que se cierre para no perder lo que se está escribiendo).
@@ -1348,7 +1233,7 @@ else {
   loadFirebase().then(({ auth, U }) => {
     U.onAuthStateChanged(auth, (user) => {
       stopAll();
-      Object.assign(S, { authReady: true, user, prof: null, events: [], pareja: [], couple: null, parejaState: "cargando", todos: [], reqs: [], cumples: [], ext: {}, error: "" });
+      Object.assign(S, { authReady: true, user, prof: null, events: [], pareja: [], couple: null, parejaState: "cargando", todos: [], cumples: [], ext: {}, error: "" });
       render();
       if (user) { listen(); S._loadedAt = Date.now(); setTimeout(openNuevo, 600); }
     });
