@@ -231,6 +231,10 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   const fph = ICS.expand(ICS.parseICS(ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [{ id: "m1", ...mudanza }] })), { fromIso: "2026-12-01", toIso: "2026-12-31", tz: TZ });
   ok(fph.find((e) => e.title === "Mudanza · Empacar" && e.time === "10:00" && e.endTime === "12:00") && fph.find((e) => e.title === "Mudanza · Limpieza" && e.allDay) && !fph.find((e) => e.title === "Mudanza · Camión"), "las fases salen en el calendario para Apple (las hechas no)");
 
+  /* ---------- Actividades listas ---------- */
+  ok(L.evDoneOn({ done: true }, "2026-12-08") && !L.evDoneOn({ done: false }, "2026-12-08"), "actividad lista");
+  ok(L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-08") && !L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-15"), "en las que se repiten, lista solo ese día");
+
   console.log(f ? `${f} de ${n} pruebas fallaron` : `Las ${n} pruebas de Mi Agenda pasaron.`);
   process.exit(f ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
