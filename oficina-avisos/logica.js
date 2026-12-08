@@ -130,25 +130,6 @@ function todoReminder(t, nowMs, { tz = DEFAULT_TZ, sent = {} } = {}) {
   return { key, title: left > 0 ? `Pendiente en ${leftText(left)}` : "Pendiente para ahora", body: t.t || "Tienes un pendiente" };
 }
 
-// Requisiciones: un día antes de la fecha límite (y el mismo día si no hay resumen), a la hora del resumen.
-const reqOpen = (r) => r && (r.estado || "pormeter") === "pormeter" || (r && r.estado === "rechazada");
-function reqReminder(r, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60, sameDay = false } = {}) {
-  if (!reqOpen(r) || !ISO.test(r.due || "")) return null;
-  const now = parts(nowMs, tz);
-  if (now.min < dayMin || now.min >= dayMin + 4 * 60) return null;
-  const days = dayNum(r.due) - dayNum(now.iso);
-  if (days === 1) {
-    const key = `${r.due}:req1d`;
-    if (sent[key]) return null;
-    return { key, title: "Mañana hay que meter una requisición", body: r.t || "Requisición" };
-  }
-  if (days === 0 && sameDay) {
-    const key = `${r.due}:req0d`;
-    if (sent[key]) return null;
-    return { key, title: "Hoy hay que meter una requisición", body: r.t || "Requisición" };
-  }
-  return null;
-}
 
 // ¿Toca mandar el resumen del día? (a la hora elegida, en los días elegidos, hasta 3 h tarde y una vez al día)
 function digestDue(cfg, nowMs, { tz = DEFAULT_TZ, last = null } = {}) {
@@ -162,18 +143,15 @@ function digestDue(cfg, nowMs, { tz = DEFAULT_TZ, last = null } = {}) {
   if (last === now.iso) return null;
   return now.iso;
 }
-// Texto del resumen: lo que hay hoy. items = eventos de hoy [{title,time,allDay}], todos y reqs abiertos.
-function digestMessage({ today, items = [], todos = [], reqs = [], cumples = [] }) {
+// Texto del resumen: lo que hay hoy. items = eventos de hoy [{title,time,allDay}] y pendientes abiertos.
+function digestMessage({ today, items = [], todos = [], cumples = [] }) {
   const evs = items.slice().sort((a, b) => (toMin(a.time) ?? -1) - (toMin(b.time) ?? -1));
   const timed = evs.filter((e) => !e.allDay && toMin(e.time) != null);
   const tHoy = todos.filter((t) => !t.done && t.due === today).length;
   const tVen = todos.filter((t) => !t.done && ISO.test(t.due || "") && t.due < today).length;
-  const rHoy = reqs.filter((r) => reqOpen(r) && r.due === today).length;
-  const rVen = reqs.filter((r) => reqOpen(r) && ISO.test(r.due || "") && r.due < today).length;
   const parts = [];
   if (evs.length) parts.push(`${evs.length} ${evs.length === 1 ? "evento" : "eventos"}${timed.length ? ` (el primero a las ${fTime(timed[0].time)}: ${timed[0].title || "evento"})` : ""}`);
   if (tHoy || tVen) parts.push([tHoy ? `${tHoy} ${tHoy === 1 ? "pendiente" : "pendientes"} para hoy` : "", tVen ? `${tVen} ${tVen === 1 ? "vencido" : "vencidos"}` : ""].filter(Boolean).join(", "));
-  if (rHoy || rVen) parts.push([rHoy ? `${rHoy} ${rHoy === 1 ? "requisición" : "requisiciones"} por meter hoy` : "", rVen ? `${rVen} ${rVen === 1 ? "atrasada" : "atrasadas"}` : ""].filter(Boolean).join(", "));
   const hoyCumplen = cumples.filter((c) => module.exports.cumpleOn(c, today)).map((c) => c.name).filter(Boolean);
   if (hoyCumplen.length) parts.unshift(`Hoy cumple${hoyCumplen.length > 1 ? "n" : ""} años ${hoyCumplen.length > 1 ? hoyCumplen.slice(0, -1).join(", ") + " y " + hoyCumplen.at(-1) : hoyCumplen[0]}`);
   if (!parts.length) return null;
@@ -189,7 +167,7 @@ function pruneSent(sent, today) {
 
 module.exports = {
   DEFAULT_TZ, DEFAULT_REMIND, REPEATS, validTz, parts, toMs, addDays, dayNum, dowOf, toMin, minToTime, pad2,
-  nextStart, occursOn, dueReminders, eventMessage, todoReminder, reqReminder, reqOpen, digestDue, digestMessage, pruneSent, fTime,
+  nextStart, occursOn, dueReminders, eventMessage, todoReminder, digestDue, digestMessage, pruneSent, fTime,
 };
 
 // Sin resumen del día: los pendientes de hoy sin hora se avisan uno por uno a la hora del resumen.

@@ -284,8 +284,8 @@ function vtimezone(tz, nowMs) {
 
 const RRULE_OF = { laborables: "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", semanal: "FREQ=WEEKLY", mensual: "FREQ=MONTHLY", anual: "FREQ=YEARLY" };
 
-// events/todos/reqs: lo de la app. Devuelve el texto .ics (CRLF).
-function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = [], reqs = [], cumples = [], appUrl = "", nowMs = Date.now() }) {
+// events/todos/cumples: lo de la app. Devuelve el texto .ics (CRLF).
+function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = [], cumples = [], appUrl = "", nowMs = Date.now() }) {
   const stamp = utcStamp(nowMs);
   const L = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Mi Oficina//ES", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     `X-WR-CALNAME:${escText(name)}`, `X-WR-TIMEZONE:${tz}`, "REFRESH-INTERVAL;VALUE=DURATION:PT30M", "X-PUBLISHED-TTL:PT30M"];
@@ -332,14 +332,6 @@ function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = []
     if (t.note) extra.push(`DESCRIPTION:${escText(t.note)}`);
     extra.push("TRANSP:TRANSPARENT");
     ev(`p-${t.id}@mi-oficina`, `Pendiente: ${t.t || ""}`, extra);
-  }
-  for (const r of reqs) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(r.due || "")) continue;
-    if (!["pormeter", "rechazada", undefined, ""].includes(r.estado)) continue;
-    const extra = [`DTSTART;VALUE=DATE:${dateVal(r.due)}`, `DTEND;VALUE=DATE:${dateVal(addDays(r.due, 1))}`, "TRANSP:TRANSPARENT"];
-    const desc = [r.qty ? `Cantidad: ${r.qty} ${r.unit || ""}`.trim() : "", r.prov ? `Proveedor: ${r.prov}` : "", r.note || ""].filter(Boolean).join("\n");
-    if (desc) extra.push(`DESCRIPTION:${escText(desc)}`);
-    ev(`r-${r.id}@mi-oficina`, `Meter requisición: ${r.t || ""}`, extra);
   }
   // Cumpleaños: todo el día, cada año (el 29 de febrero sale el último día de febrero)
   const y0 = new Date(nowMs).getUTCFullYear() - 1;

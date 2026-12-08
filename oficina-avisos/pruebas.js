@@ -46,17 +46,12 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   const two = L.dueReminders({ ...junta, remind: ["1h", "30m"] }, at("2026-11-26", "09:40"), { tz: TZ });
   ok(two.length === 1 && two[0].code === "30m" && two[0].alsoKeys.length === 2, "si tocan dos a la vez, manda uno y marca los dos");
 
-  /* ---------- Pendientes y requisiciones ---------- */
+  /* ---------- Pendientes ---------- */
   const t = { t: "Mandar reporte", due: "2026-11-26", time: "16:00" };
   ok(L.todoReminder(t, at("2026-11-26", "15:40"), { tz: TZ }) && /20 min/.test(L.todoReminder(t, at("2026-11-26", "15:40"), { tz: TZ }).title), "pendiente con hora: 20 min antes");
   ok(!L.todoReminder(t, at("2026-11-26", "15:00"), { tz: TZ }), "pendiente con hora: no tan antes");
   ok(!L.todoReminder({ ...t, done: true }, at("2026-11-26", "15:40"), { tz: TZ }), "pendiente hecho no avisa");
   ok(L.todoDayReminder({ t: "x", due: "2026-11-26" }, at("2026-11-26", "08:20"), { tz: TZ }), "pendiente de hoy sin hora (sin resumen)");
-  const q = { t: "Tóner HP 85A", due: "2026-11-27", estado: "pormeter" };
-  ok(/Mañana/.test((L.reqReminder(q, at("2026-11-26", "08:15"), { tz: TZ }) || {}).title || ""), "requisición: aviso un día antes");
-  ok(!L.reqReminder({ ...q, estado: "metida" }, at("2026-11-26", "08:15"), { tz: TZ }), "requisición ya metida no avisa");
-  ok(!L.reqReminder({ ...q, due: "2026-11-26" }, at("2026-11-26", "08:15"), { tz: TZ }), "requisición del día: va en el resumen");
-  ok(L.reqReminder({ ...q, due: "2026-11-26" }, at("2026-11-26", "08:15"), { tz: TZ, sameDay: true }), "requisición del día sin resumen");
 
   /* ---------- Resumen del día ---------- */
   ok(L.digestDue({ hora: "08:00" }, at("2026-11-26", "08:07"), { tz: TZ }) === "2026-11-26", "resumen a las 8 del jueves");
@@ -68,10 +63,9 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
     today: "2026-11-26",
     items: [{ title: "Comida", allDay: false, time: "14:00" }, { title: "Junta", time: "09:30" }, { title: "Día de inventario", allDay: true }],
     todos: [{ due: "2026-11-26" }, { due: "2026-11-26" }, { due: "2026-11-20" }, { due: "2026-11-26", done: true }],
-    reqs: [{ due: "2026-11-26", estado: "pormeter" }, { due: "2026-11-26", estado: "metida" }],
   });
   ok(dm && /jueves 26 de noviembre/.test(dm.title), "título del resumen: " + (dm && dm.title));
-  ok(dm && /3 eventos \(el primero a las 9:30 am: Junta\)/.test(dm.body) && /2 pendientes para hoy, 1 vencido/.test(dm.body) && /1 requisición por meter hoy/.test(dm.body), "texto del resumen: " + (dm && dm.body));
+  ok(dm && /3 eventos \(el primero a las 9:30 am: Junta\)/.test(dm.body) && /2 pendientes para hoy, 1 vencido/.test(dm.body) && !/requisici/.test(dm.body), "texto del resumen: " + (dm && dm.body));
   ok(L.digestMessage({ today: "2026-11-26" }) === null, "sin nada no hay resumen");
   eq(Object.keys(L.pruneSent({ "2026-11-01T10:00:30m": 1, "2026-11-25:req1d": 1 }, "2026-11-26")), ["2026-11-25:req1d"], "limpia avisos viejos");
 
@@ -127,7 +121,6 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
       { id: "e3", title: "Inventario", date: "2026-12-01", endDate: "2026-12-03", allDay: true },
     ],
     todos: [{ id: "t1", t: "Reporte", due: "2026-11-28" }, { id: "t2", t: "Hecho", due: "2026-11-28", done: true }],
-    reqs: [{ id: "r1", t: "Tóner", due: "2026-11-30", estado: "pormeter" }, { id: "r2", t: "Sillas", due: "2026-11-30", estado: "metida" }],
   });
   ok(/\r\n/.test(out) && out.split("\r\n").every((l) => Buffer.byteLength(l) <= 75), "líneas de 75 bytes máximo");
   const back = ICS.expand(ICS.parseICS(out), { fromIso: "2026-11-20", toIso: "2026-12-31", tz: TZ });
@@ -135,7 +128,6 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(back.find((e) => e.title === "Comida" && e.time === "14:00"), "evento con hora ida y vuelta");
   ok(back.find((e) => e.title === "Inventario" && e.endDate === "2026-12-03"), "evento de varios días ida y vuelta");
   ok(back.find((e) => e.title === "Pendiente: Reporte") && !back.find((e) => e.title === "Pendiente: Hecho"), "pendientes abiertos con fecha");
-  ok(back.find((e) => e.title === "Meter requisición: Tóner") && !back.find((e) => /Sillas/.test(e.title)), "requisiciones por meter");
   ok(/BEGIN:VTIMEZONE/.test(out) && /URL:https:\/\/x.test\/oficina\/#evento\/e1/.test(out), "zona horaria y link a la app");
   const nyTz = ICS.vtimezone("America/New_York", Date.UTC(2026, 5, 1)).join("\n");
   ok(/BEGIN:DAYLIGHT/.test(nyTz) && /DTSTART:20260308T020000/.test(nyTz), "VTIMEZONE con horario de verano");
@@ -178,6 +170,16 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(st.enviados === 1 && st.archivados === 1 && st.traidos === 1, "conteos de Notion");
   const allDay = N.pageToEvent({ id: "p", properties: { T: { title: [{ plain_text: "Día" }] }, F: { date: { start: "2026-12-01", end: "2026-12-03" } } } }, { title: "T", date: "F" }, TZ);
   ok(allDay.allDay && allDay.endDate === "2026-12-03", "página de Notion de varios días");
+  ok(addCols && addCols[2].properties.Calendario && addCols[2].properties.Calendario.select.options.map((o) => o.name).join() === "Trabajo,Personal", "agrega la columna Calendario (Trabajo / Personal)");
+  ok(created && created[2].properties.Calendario.select.name === "Trabajo", "lo de trabajo se manda con Calendario = Trabajo");
+  ok(imported[0].cat === "trabajo", "lo de Notion sin Calendario va a Trabajo (por omisión)");
+  const pg = (sel) => ({ id: "p", properties: { T: { title: [{ plain_text: "Desayuno" }] }, F: { date: { start: "2026-12-09" } }, Calendario: { select: sel ? { name: sel } : null } } });
+  const sch = { title: "T", date: "F", cal: "Calendario" };
+  ok(N.pageToEvent(pg("Personal"), sch, TZ).cat === "personal", "Calendario = Personal → Personal");
+  ok(N.pageToEvent(pg("Trabajo"), sch, TZ, "personal").cat === "trabajo", "Calendario = Trabajo gana a lo elegido en Ajustes");
+  ok(N.pageToEvent(pg(null), sch, TZ, "personal").cat === "personal", "vacío → lo elegido en Ajustes (Personal)");
+  const sch2 = await N.ensureSchema(async (m) => (m === "GET" ? { properties: { Name: { type: "title" }, Fecha: { type: "date" }, "ID app": { type: "rich_text" }, Lugar: { type: "rich_text" }, Notas: { type: "rich_text" }, "Área": { type: "select" }, "Abrir en la app": { type: "url" }, "Categoría": { type: "select" } } } : (() => { throw new Error("no debería cambiar la base"); })()), "db");
+  ok(sch2.cal === "Categoría", "usa tu columna Categoría si ya existe (sin agregar otra)");
 
   /* ---------- Gist para Apple ---------- */
   const gcalls = [];

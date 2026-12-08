@@ -2,7 +2,7 @@
 // 1. Trae sus calendarios de Apple / Google / Outlook (link .ics) y los guarda en oficina/{uid}/externos.
 // 2. Sincroniza su calendario con su base de Notion (de la app a Notion y lo nuevo de Notion a la app).
 // 3. Publica su calendario para suscribirse desde Apple Calendar (si lo activó y hay GIST_TOKEN).
-// 4. Manda los avisos al cel: resumen del día, eventos, pendientes con hora, requisiciones por meter y cumpleaños.
+// 4. Manda los avisos al cel: resumen del día, eventos, pendientes con hora y cumpleaños.
 // Los registros del Action son públicos en un repo público: aquí nunca se imprimen nombres, títulos, links ni fechas.
 const admin = require("firebase-admin");
 const L = require("./logica");
@@ -123,14 +123,12 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
     } catch (e) { console.log("Pareja:", e.code || e.message); }
     const pareja = parejaDocs.map((d) => ({ ...d.data(), id: "pareja-" + d.id }));
     const todoDocs = (await p.ref.collection("pendientes").where("done", "==", false).get()).docs;
-    const reqDocs = (await p.ref.collection("requis").where("estado", "in", ["pormeter", "rechazada"]).get()).docs;
     const todos = todoDocs.map((d) => ({ id: d.id, ...d.data() }));
     // Cumpleaños: solo se leen si hacen falta (calendario para Apple o la hora de los avisos del día)
     const cfg0 = prof.avisos || {}, dayMin0 = L.toMin(cfg0.hora) ?? 8 * 60, nowMin = L.parts(now, tz).min;
     const needCumples = !!(prof.feed && prof.feed.on) || (nowMin >= dayMin0 && nowMin < dayMin0 + 4 * 60);
     const cumpleDocs = needCumples ? (await p.ref.collection("cumples").get()).docs : [];
     const cumples = cumpleDocs.map((d) => ({ id: d.id, ...d.data() }));
-    const reqs = reqDocs.map((d) => ({ id: d.id, ...d.data() }));
 
     // 2. Notion
     if (notionOn && notion) {
@@ -174,7 +172,7 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
         if (!CORREOS.length) throw Object.assign(new Error("sin correos"), { friendly: "Falta el secreto OFICINA_CORREOS en GitHub con tu correo." });
         const u = await admin.auth().getUser(uid);
         if (!u.email || !CORREOS.includes(u.email.toLowerCase())) throw Object.assign(new Error("correo"), { friendly: "Tu correo no está en el secreto OFICINA_CORREOS." });
-        const ics = ICS.buildICS({ name: "Mi Agenda", tz, events: [...events, ...pareja], todos, reqs, cumples, appUrl: APP_URL, nowMs: now });
+        const ics = ICS.buildICS({ name: "Mi Agenda", tz, events: [...events, ...pareja], todos, cumples, appUrl: APP_URL, nowMs: now });
         const r = await A.publish({ token: GIST_TOKEN, ics, feed: fst });
         if (r) { upd.feedStatus = { ...r, at: now, ok: true }; S.apple++; }
         else if (!fst.ok) { upd["feedStatus.ok"] = true; upd["feedStatus.error"] = DEL; }
@@ -232,15 +230,6 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
           if (ok) { S.avisos++; await mark(d, t, [r.key]); }
         }
       }
-      if (cfg.requis !== false) {
-        for (const d of reqDocs) {
-          const q = d.data();
-          const r = L.reqReminder(q, now, { tz, sent: q.sent || {}, dayMin, sameDay: !digestOn });
-          if (!r) continue;
-          const ok = await send(tokens, r, "#requis", "req-" + d.id);
-          if (ok) { S.avisos++; await mark(d, q, [r.key]); }
-        }
-      }
       if (cfg.cumples !== false) {
         for (const d of cumpleDocs) {
           const c = d.data();
@@ -259,7 +248,7 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
           ...[...events, ...pareja].flatMap((e) => (Array.isArray(e.fases) ? e.fases : []).filter((f) => f && !f.done && f.date === today).map((f) => ({ title: `${e.title || "Actividad"} · ${f.t || "Fase"}`, time: f.time || "", allDay: !f.time }))),
           ...ext.filter((x) => x.date === today || (x.endDate && x.date <= today && today <= x.endDate)),
         ];
-        const m = L.digestMessage({ today, items, todos, reqs, cumples });
+        const m = L.digestMessage({ today, items, todos, cumples });
         if (m && (await send(tokens, m, "#calendario", "resumen"))) S.resumenes++;
         upd.digestSent = today;
       }
