@@ -106,7 +106,22 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
     const evMap = new Map();
     for (const d of (await p.ref.collection("eventos").where("date", ">=", L.addDays(today, -30)).get()).docs) evMap.set(d.id, d);
     for (const d of (await p.ref.collection("eventos").where("repeat", "in", L.REPEATS).get()).docs) evMap.set(d.id, d);
+    for (const d of (await p.ref.collection("eventos").where("fasesN", ">", 0).get()).docs) evMap.set(d.id, d);   // actividades con fases (aunque empiecen antes)
     const events = [...evMap.values()].map((d) => ({ id: d.id, ...d.data() }));
+    // Calendario de pareja (Nuestros Planes): para el resumen, el calendario para Apple y los avisos de fases.
+    // Los avisos normales de esos eventos los manda la app de Planes; aquí no se repiten.
+    let parejaDocs = [];
+    try {
+      const cq = await db.collection("planes").where("members", "array-contains", uid).limit(1).get();
+      if (!cq.empty) {
+        const cref = cq.docs[0].ref, pm = new Map();
+        for (const d of (await cref.collection("eventos").where("date", ">=", L.addDays(today, -30)).get()).docs) pm.set(d.id, d);
+        for (const d of (await cref.collection("eventos").where("repeat", "in", ["semanal", "mensual", "anual"]).get()).docs) pm.set(d.id, d);
+        for (const d of (await cref.collection("eventos").where("fasesN", ">", 0).get()).docs) pm.set(d.id, d);
+        parejaDocs = [...pm.values()];
+      }
+    } catch (e) { console.log("Pareja:", e.code || e.message); }
+    const pareja = parejaDocs.map((d) => ({ ...d.data(), id: "pareja-" + d.id }));
     const todoDocs = (await p.ref.collection("pendientes").where("done", "==", false).get()).docs;
     const reqDocs = (await p.ref.collection("requis").where("estado", "in", ["pormeter", "rechazada"]).get()).docs;
     const todos = todoDocs.map((d) => ({ id: d.id, ...d.data() }));
@@ -159,7 +174,7 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
         if (!CORREOS.length) throw Object.assign(new Error("sin correos"), { friendly: "Falta el secreto OFICINA_CORREOS en GitHub con tu correo." });
         const u = await admin.auth().getUser(uid);
         if (!u.email || !CORREOS.includes(u.email.toLowerCase())) throw Object.assign(new Error("correo"), { friendly: "Tu correo no está en el secreto OFICINA_CORREOS." });
-        const ics = ICS.buildICS({ name: "Mi Agenda", tz, events, todos, reqs, cumples, appUrl: APP_URL, nowMs: now });
+        const ics = ICS.buildICS({ name: "Mi Agenda", tz, events: [...events, ...pareja], todos, reqs, cumples, appUrl: APP_URL, nowMs: now });
         const r = await A.publish({ token: GIST_TOKEN, ics, feed: fst });
         if (r) { upd.feedStatus = { ...r, at: now, ok: true }; S.apple++; }
         else if (!fst.ok) { upd["feedStatus.ok"] = true; upd["feedStatus.error"] = DEL; }
@@ -178,7 +193,8 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
       const cfg = prof.avisos || {};
       const dayMin = L.toMin(cfg.hora) ?? 8 * 60;
       const digestOn = cfg.resumen !== false;
-      const mark = async (d, data, keys) => { const sent = L.pruneSent(data.sent, today); keys.forEach((k) => (sent[k] = today)); await d.ref.update({ sent }); };
+      // Marca lo enviado (y lo deja en memoria por si en la misma vuelta sale otro aviso del mismo documento).
+      const mark = async (d, data, keys) => { const sent = L.pruneSent(data.sent, today); keys.forEach((k) => (sent[k] = today)); data.sent = sent; await d.ref.update({ sent }); };
 
       if (cfg.eventos !== false) {
         for (const d of evMap.values()) {
@@ -188,13 +204,31 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
           const ok = await send(tokens, L.eventMessage(e, due[0]), "#evento/" + d.id, "ev-" + d.id);
           if (ok) { S.avisos++; await mark(d, e, due[0].alsoKeys); }
         }
+        // Fases: cada una avisa con los mismos avisos de su actividad
+        for (const d of evMap.values()) {
+          const e = d.data();
+          for (const f of L.phaseReminders(e, now, { tz, sent: e.sent || {}, dayMin })) {
+            const ok = await send(tokens, f.msg, "#evento/" + d.id, "fase-" + d.id + "-" + f.phase.id);
+            if (ok) { S.avisos++; await mark(d, e, f.keys); }
+          }
+        }
+        for (const d of parejaDocs) {
+          const e = d.data(), mine = (e.agendaSent || {})[uid] || {};
+          for (const f of L.phaseReminders(e, now, { tz, sent: mine, dayMin })) {
+            const ok = await send(tokens, f.msg, "#evento/pareja-" + d.id, "fase-p-" + d.id + "-" + f.phase.id);
+            if (!ok) continue;
+            S.avisos++;
+            const sent = L.pruneSent(mine, today); f.keys.forEach((k) => (sent[k] = today)); Object.assign(mine, sent);
+            await d.ref.update({ [`agendaSent.${uid}`]: sent });
+          }
+        }
       }
       if (cfg.pendientes !== false) {
         for (const d of todoDocs) {
           const t = d.data();
           const r = L.todoReminder(t, now, { tz, sent: t.sent || {} }) || (!digestOn && L.todoDayReminder(t, now, { tz, sent: t.sent || {}, dayMin }));
           if (!r) continue;
-          const ok = await send(tokens, r, t.space === "personal" ? "#personal/pendientes" : "#trabajo/pendientes", "pend-" + d.id);
+          const ok = await send(tokens, r, "#pendientes", "pend-" + d.id);
           if (ok) { S.avisos++; await mark(d, t, [r.key]); }
         }
       }
@@ -203,7 +237,7 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
           const q = d.data();
           const r = L.reqReminder(q, now, { tz, sent: q.sent || {}, dayMin, sameDay: !digestOn });
           if (!r) continue;
-          const ok = await send(tokens, r, "#trabajo/requis", "req-" + d.id);
+          const ok = await send(tokens, r, "#requis", "req-" + d.id);
           if (ok) { S.avisos++; await mark(d, q, [r.key]); }
         }
       }
@@ -212,7 +246,7 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
           const c = d.data();
           const r = L.cumpleReminder(c, now, { tz, sent: c.sent || {}, dayMin });
           if (!r) continue;
-          const ok = await send(tokens, r, "#personal/cumples", "cumple-" + d.id);
+          const ok = await send(tokens, r, "#cumples", "cumple-" + d.id);
           if (ok) { S.avisos++; await mark(d, c, [r.key]); }
         }
       }
@@ -221,10 +255,12 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
         const ext = (await p.ref.collection("externos").get()).docs.flatMap((d) => d.data().events || []);
         const items = [
           ...events.filter((e) => L.occursOn(e, today)),
+          ...pareja.filter((e) => L.occursOn(e, today)),
+          ...[...events, ...pareja].flatMap((e) => (Array.isArray(e.fases) ? e.fases : []).filter((f) => f && !f.done && f.date === today).map((f) => ({ title: `${e.title || "Actividad"} · ${f.t || "Fase"}`, time: f.time || "", allDay: !f.time }))),
           ...ext.filter((x) => x.date === today || (x.endDate && x.date <= today && today <= x.endDate)),
         ];
         const m = L.digestMessage({ today, items, todos, reqs, cumples });
-        if (m && (await send(tokens, m, "#inicio", "resumen"))) S.resumenes++;
+        if (m && (await send(tokens, m, "#calendario", "resumen"))) S.resumenes++;
         upd.digestSent = today;
       }
     }

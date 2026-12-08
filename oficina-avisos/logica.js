@@ -235,3 +235,20 @@ module.exports.cumpleDate = cumpleDate;
 module.exports.cumpleOn = cumpleOn;
 module.exports.cumpleAge = cumpleAge;
 module.exports.cumpleReminder = cumpleReminder;
+
+/* ---------- Fases de una actividad ---------- */
+// Cada actividad puede tener fases: [{ id, t, date, time, dur, done }]. Cada fase avisa igual que su actividad
+// (los mismos avisos que se eligieron en ella). Las llaves de lo enviado llevan ":f-<id>" al final.
+function phaseReminders(e, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 } = {}) {
+  const out = [];
+  for (const ph of Array.isArray(e && e.fases) ? e.fases : []) {
+    if (!ph || ph.done || !ph.id || !ISO.test(ph.date || "")) continue;
+    const suffix = `:f-${ph.id}`, own = {};
+    for (const [k, v] of Object.entries(sent || {})) if (k.endsWith(suffix)) own[k.slice(0, -suffix.length)] = v;
+    const pseudo = { title: `${e.title || "Actividad"} · ${ph.t || "Fase"}`, date: ph.date, time: ph.time || "", allDay: !ph.time, remind: Array.isArray(e.remind) ? e.remind : DEFAULT_REMIND, place: e.place || "" };
+    const due = dueReminders(pseudo, nowMs, { tz, sent: own, dayMin });
+    if (due.length) out.push({ phase: ph, msg: eventMessage(pseudo, due[0]), keys: due[0].alsoKeys.map((k) => k + suffix) });
+  }
+  return out;
+}
+module.exports.phaseReminders = phaseReminders;
