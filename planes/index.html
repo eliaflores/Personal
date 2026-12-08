@@ -671,6 +671,7 @@ function occursOn(e, iso) {
   if (!e.date || iso < e.date) return false;
   const rep = e.repeat || "no";
   if (rep === "no") return iso <= evEnd(e);
+  if (Array.isArray(e.exdates) && e.exdates.includes(iso)) return false;   // fecha quitada de la serie (desde Mi Agenda)
   const [, m, d] = e.date.split("-").map(Number), [, M, D] = iso.split("-").map(Number);
   if (rep === "semanal") return diffDays(e.date, iso) % 7 === 0;
   if (rep === "mensual") return D === d;
@@ -678,7 +679,14 @@ function occursOn(e, iso) {
   return false;
 }
 // Siguiente fecha en que pasa el evento, a partir de "from" (incluido). Los de varios días cuentan mientras duran.
+// Se salta las fechas que se quitaron de la serie (exdates, desde Mi Agenda).
 function nextOcc(e, from) {
+  let d = nextOcc0(e, from);
+  const ex = (e.repeat || "no") !== "no" && Array.isArray(e.exdates) ? e.exdates : [];
+  for (let k = 0; d && ex.length && ex.includes(d) && k < 500; k++) d = nextOcc0(e, addDays(d, 1));
+  return d;
+}
+function nextOcc0(e, from) {
   if (!e.date) return null;
   const rep = e.repeat || "no";
   if (rep === "no") return evEnd(e) >= from ? e.date : null;

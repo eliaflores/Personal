@@ -113,15 +113,25 @@ const firstName = (s) => String(s || "").trim().split(/\s+/)[0] || "";
 const plain = (t) => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
 /* ---------- Repeticiones (igual que en oficina-avisos/logica.js) ---------- */
+// "Cada semana" puede ser en varios días (dias: [4, 6] = jueves y sábado; 0 = domingo). Si no dice, el día en que empieza.
+// exdates: fechas que se quitaron de la serie ("solo este día").
 const dow = (iso) => parse(iso).getDay();
+const weekDays = (e) => { const ds = Array.isArray(e.dias) ? e.dias.map(Number).filter((n) => n >= 0 && n <= 6) : []; return ds.length ? ds : [dow(e.date)]; };
+const exOf = (e) => (e && (e.repeat || "no") !== "no" && Array.isArray(e.exdates) ? e.exdates : []);
 function nextStart(e, from) {
+  let d = nextRaw(e, from);
+  const ex = exOf(e);
+  for (let k = 0; d && ex.length && ex.includes(d) && k < 500; k++) d = nextRaw(e, addDays(d, 1));
+  return d;
+}
+function nextRaw(e, from) {
   if (!e || !ISO.test(e.date || "")) return null;
   const rep = e.repeat || "no";
-  const firstWeekday = (d) => { for (let k = 0; k < 7; k++) { const w = dow(d); if (w >= 1 && w <= 5) return d; d = addDays(d, 1); } return null; };
-  if (from <= e.date) return rep === "laborables" ? firstWeekday(e.date) : e.date;
+  const firstOf = (d, ok) => { for (let k = 0; k < 7; k++) { if (ok(dow(d))) return d; d = addDays(d, 1); } return null; };
+  if (rep === "semanal") { const ds = weekDays(e); return firstOf(from < e.date ? e.date : from, (w) => ds.includes(w)); }
+  if (from <= e.date) return rep === "laborables" ? firstOf(e.date, (w) => w >= 1 && w <= 5) : e.date;
   if (rep === "no") return null;
-  if (rep === "laborables") return firstWeekday(from);
-  if (rep === "semanal") return addDays(e.date, Math.ceil(diffDays(e.date, from) / 7) * 7);
+  if (rep === "laborables") return firstOf(from, (w) => w >= 1 && w <= 5);
   const [, m, d] = e.date.split("-").map(Number);
   let [Y, M] = from.split("-").map(Number);
   for (let k = 0; k < 60; k++) {
@@ -184,7 +194,7 @@ const notionOn = () => !!(S.prof?.notion?.db && S.prof.notion.on !== false);
 // Categoría de algo que viene de afuera: lo de Notion trae la suya (columna Calendario); lo demás, la de su calendario.
 const extCat = (v, meta) => (v && (v.cat === "trabajo" || v.cat === "personal") ? v.cat : meta.cat);
 function extMeta(k) {
-  if (k === "notion") return notionOn() ? { name: "Notion", kind: "Notion", cat: "trabajo" } : null;
+  if (k === "notion") return notionOn() ? { name: "Notion", kind: "Notion", cat: S.prof.notion.cat === "trabajo" ? "trabajo" : "personal" } : null;
   const c = cals().find((x) => x.id === k);
   return c && c.on !== false ? { name: c.name || "Calendario", kind: /google/i.test(c.url || "") ? "Google" : /icloud/i.test(c.url || "") ? "Apple" : "Calendario", cat: spaceOf(c) } : null;
 }
@@ -372,6 +382,7 @@ function demoData() {
         { id: "f1", t: "Juntar facturas", date: d(3), time: "10:00", dur: 60 }, { id: "f2", t: "Conciliar cuentas", date: d(6), time: "11:00", dur: 120 }, { id: "f3", t: "Mandar reporte final", date: d(9), done: false }] },
       { id: id(), title: "Comida con dirección", date: d(4), time: "14:30", dur: 90, place: "La Fonda" },
       { id: id(), title: "Clase de yoga", date: ws, time: "19:00", dur: 60, repeat: "semanal", space: "personal" },
+      { id: id(), title: "Pilates", date: ws, time: "08:00", dur: 60, repeat: "semanal", dias: [4, 6], space: "personal", place: "Estudio" },
       { id: id(), title: "Dentista", date: d(1), time: "17:00", dur: 45, space: "personal", place: "Consultorio" },
       { id: id(), title: "Mudanza al depa nuevo", date: d(10), allDay: true, space: "personal", remind: ["1d"], fasesN: 3, fases: [
         { id: "m1", t: "Empacar la cocina", date: d(5), time: "10:00", dur: 180, done: true }, { id: "m2", t: "Contratar camión", date: d(7) }, { id: "m3", t: "Limpieza final", date: d(11), time: "09:00", dur: 120 }] },
@@ -692,8 +703,8 @@ function viewAjustes() {
 
     <section class="set">
       <h2>Notion</h2>
-      <p>Lo que agregues con fecha en tu base de Notion sale en el calendario: en <b style="color:${catColor("trabajo")}">Trabajo</b> o en <b style="color:${catColor("personal")}">Personal</b> según su columna <b>Calendario</b> (yo la agrego a la base). Tus actividades de trabajo de la app también se copian allá; lo personal no.</p>
-      ${notionOn() ? `<div class="set-row"><div class="sx"><b>Si no dice Calendario</b><span>A dónde va lo de Notion con esa columna vacía.</span></div><div class="seg">${["trabajo", "personal"].map((k) => `<button data-act="notion-cat" data-v="${k}" aria-pressed="${(p.notion?.cat === "personal" ? "personal" : "trabajo") === k}"><i class="dot" style="background:${catColor(k)};margin-right:6px"></i>${catLabel(k)}</button>`).join("")}</div></div>` : ""}
+      <p>Todo lo que tengas con fecha en tu base de Notion sale en tu calendario como <b style="color:${catColor("personal")}">Personal</b>. Si algo es del trabajo, en Notion ponle <b>Trabajo</b> en su columna <b>Calendario</b>. Tus actividades de trabajo de la app también se copian a esa base; lo personal no.</p>
+      ${notionOn() ? `<div class="set-row"><div class="sx"><b>Lo de Notion va a</b><span>Lo que no diga otra cosa en su columna Calendario.</span></div><div class="seg">${["trabajo", "personal"].map((k) => `<button data-act="notion-cat" data-v="${k}" aria-pressed="${(p.notion?.cat === "trabajo" ? "trabajo" : "personal") === k}"><i class="dot" style="background:${catColor(k)};margin-right:6px"></i>${catLabel(k)}</button>`).join("")}</div></div>` : ""}
       ${notionOn() ? `<div class="set-row"><div class="sx"><b>Conectado</b>${notionTxt}</div><button class="btn btn-sm" data-act="notion-off">Desconectar</button></div>` : ""}
       <div class="field"><span class="fl">Link de la base de datos</span><div style="display:flex;gap:8px"><input class="input" id="setNotion" value="${esc(p.notion?.db || "")}" placeholder="https://www.notion.so/…"><button class="btn btn-ink" data-act="notion-save">Guardar</button></div></div>
     </section>
@@ -768,6 +779,8 @@ function openEvent(id, pre = {}) {
   const rem = Array.isArray(v.remind) ? v.remind : DEFAULT_REMIND;
   const d0 = evDur(v), durSel = d0 == null ? 60 : DURS.includes(d0) ? d0 : "otra";
   const parejaOk = !!S.couple;
+  const dias0 = Array.isArray(v.dias) && v.dias.length ? v.dias.map(Number) : [dow(v.date)];
+  const exs0 = exOf(v).slice().sort();
   openSheet(`<h2>${e ? "Editar actividad" : "Nueva actividad"}</h2>
     <div class="field"><div class="seg cat-seg">${CAT_KEYS.map((k) => `<button type="button" data-cat data-v="${k}" aria-pressed="${cat0 === k}" ${k === "pareja" && !parejaOk ? "disabled title=\"No encontré tu espacio de Nuestros Planes\"" : ""} style="--c:${catColor(k)}"><i class="dot" style="background:${catColor(k)};margin-right:6px"></i>${esc(catLabel(k))}</button>`).join("")}</div>
       <p class="preview" id="evCatHint" ${cat0 === "pareja" ? "" : 'style="display:none"'}>Se guarda en su calendario compartido de Nuestros Planes.</p></div>
@@ -784,6 +797,8 @@ function openEvent(id, pre = {}) {
       <label class="field"><span class="fl">Link</span><input class="input" id="evL" maxlength="500" inputmode="url" value="${esc(v.link || "")}" placeholder="Meet, Zoom, Teams…"></label></div>
     <div class="field"><span class="fl">Avisarme</span><div class="chips">${REMINDERS.map((r) => `<button type="button" class="chip" data-rem data-v="${r.k}" aria-pressed="${rem.includes(r.k)}">${esc(r.l)}</button>`).join("")}</div></div>
     <div class="field"><span class="fl">Se repite</span><div class="chips" id="repBox">${REPEATS.map((r) => `<button type="button" class="chip" data-rep data-v="${r.k}" aria-pressed="${(v.repeat || "no") === r.k}" ${r.k === "laborables" && cat0 === "pareja" ? 'style="display:none"' : ""}>${esc(r.l)}</button>`).join("")}</div></div>
+    <div class="field" id="evDiasW" ${(v.repeat || "no") === "semanal" && cat0 !== "pareja" ? "" : 'style="display:none"'}><span class="fl">Qué días</span><div class="chips">${DIAS_ORDEN.map((n) => `<button type="button" class="chip" data-dia data-v="${n}" aria-pressed="${dias0.includes(n)}">${cap(DIAS3[n])}</button>`).join("")}</div></div>
+    ${exs0.length ? `<div class="field" id="exW"><span class="fl">Fechas que quitaste de la serie</span><div class="chips">${exs0.map((d) => `<button type="button" class="chip" data-ex data-v="${d}" title="Regresar esta fecha">${esc(cap(fMed(d)))} ${I("x")}</button>`).join("")}</div><p class="preview" style="margin:6px 0 0">Toca una para regresarla a la serie.</p></div>` : ""}
     <div class="field"><span class="fl">Fases</span><p class="preview" style="margin:0 0 8px">Desglosa la actividad en pasos, cada uno con su fecha, hora y duración. Cada fase te avisa igual que la actividad.</p>
       <div id="faList">${(v.fases || []).map((f) => faseRow(f, v.date)).join("")}</div>
       <button type="button" class="btn btn-sm" id="faAdd">${I("plus")}Agregar fase</button></div>
@@ -792,11 +807,19 @@ function openEvent(id, pre = {}) {
   (root) => {
     wireChips(root, "[data-cat]", { onChange: (k) => {
       $("#evCatHint", root).style.display = k === "pareja" ? "" : "none";
+      showDias();
       const lab = $('[data-rep][data-v="laborables"]', root);
       lab.style.display = k === "pareja" ? "none" : "";
       if (k === "pareja" && lab.getAttribute("aria-pressed") === "true") { lab.setAttribute("aria-pressed", "false"); $('[data-rep][data-v="semanal"]', root).setAttribute("aria-pressed", "true"); }
     } });
-    wireChips(root, "[data-rem]", { multi: true }); wireChips(root, "[data-rep]");
+    wireChips(root, "[data-rem]", { multi: true });
+    // "Cada semana": elegir en qué días (en pareja, el mismo día de la semana, como en Nuestros Planes)
+    const showDias = () => { $("#evDiasW", root).style.display = pressed(root, "[data-rep]")[0] === "semanal" && pressed(root, "[data-cat]")[0] !== "pareja" ? "" : "none"; };
+    let diasTocados = Array.isArray(v.dias) && v.dias.length > 0;
+    wireChips(root, "[data-rep]", { onChange: showDias });
+    wireChips(root, "[data-dia]", { multi: true, onChange: () => (diasTocados = true) });
+    $("#evD", root).addEventListener("change", () => { const d = $("#evD", root).value; if (diasTocados || !ISO.test(d)) return; $$("[data-dia]", root).forEach((b) => b.setAttribute("aria-pressed", String(Number(b.dataset.v) === dow(d)))); });
+    root.addEventListener("click", (ev) => { const b = ev.target.closest("[data-ex]"); if (!b) return; b.remove(); if (!$("[data-ex]", root)) $("#exW", root).remove(); toast("La regreso a la serie al guardar"); });
     wireChips(root, "[data-dur]", { onChange: (d) => { $("#evOtra", root).style.display = d === "otra" ? "" : "none"; } });
     const all = $("#evAll", root);
     all.addEventListener("change", () => { $("#evTimes", root).style.display = all.checked ? "none" : ""; $("#evEndW", root).style.display = all.checked ? "" : "none"; });
@@ -820,8 +843,12 @@ function openEvent(id, pre = {}) {
         .filter((f) => f.t).map((f) => ({ ...f, date: ISO.test(f.date) ? f.date : "", time: ISO.test(f.date) ? f.time : "" }));
       let repeat = pressed(root, "[data-rep]")[0] || "no";
       if (cat === "pareja" && repeat === "laborables") repeat = "semanal";
+      let dias = null;
+      if (repeat === "semanal" && cat !== "pareja") { const ds = pressed(root, "[data-dia]").map(Number).sort((a, b) => a - b); if (ds.length && !(ds.length === 1 && ds[0] === dow(date))) dias = ds; }
+      const exdates = repeat !== "no" ? $$("[data-ex]", root).map((b) => b.dataset.v) : [];
       const rec = { title, date, allDay: allDay || !time, time, endTime, dur, endDate: ed && ed > date ? ed : null, place: $("#evP", root).value.trim(), link: link ? safeUrl(link) : "",
-        note: $("#evN", root).value.trim(), remind: pressed(root, "[data-rem]"), repeat, fases, fasesN: fases.length };
+        note: $("#evN", root).value.trim(), remind: pressed(root, "[data-rem]"), repeat, fases, fasesN: fases.length, exdates };
+      if (cat !== "pareja") rec.dias = dias;
       const origCat = e ? evCat(src0, e) : null;
       if (cat === "pareja") {
         if (e && origCat === "pareja") putPareja(e.id, rec);
@@ -831,9 +858,45 @@ function openEvent(id, pre = {}) {
       closeSheet(); toast(e ? "Actividad actualizada" : "Agendado");
       S.sel = date; S.month = date.slice(0, 7);
     });
-    wireDelete($("#evDel", root), () => { src0 === "pareja" ? delPareja(e.id) : del("eventos", e.id); closeSheet(); toast("Actividad borrada"); });
+    if (e && isRepeat(e)) $("#evDel", root)?.addEventListener("click", () => openDeleteChoice(src0, e.id, pre.occ || nextStart(e, S.sel) || nextStart(e, todayISO()) || e.date));
+    else wireDelete($("#evDel", root), () => { src0 === "pareja" ? delPareja(e.id) : del("eventos", e.id); closeSheet(); toast("Actividad borrada"); });
   });
 }
+// Borrar una actividad que se repite: solo ese día (queda en exdates) o toda la serie.
+function openDeleteChoice(src, id, occ) {
+  const e = findEv(src, id);
+  if (!e) return;
+  openSheet(`<h2>Borrar “${esc(e.title || "Actividad")}”</h2>
+    <p class="sub">${esc(repText(e))}. Puedes quitar solo una fecha (las demás siguen) o borrar toda la serie.</p>
+    <div class="choose">
+      <button id="xOne">${I("cal")}Solo este día<small>${esc(cap(fMed(occ)))}</small></button>
+      <button id="xAll" class="danger">${I("trash")}Toda la serie<small>Todas las fechas</small></button>
+    </div>
+    <div class="acts"><button class="btn" data-close>Cancelar</button></div>`,
+  (root) => {
+    $("#xOne", root).addEventListener("click", () => { closeSheet(); skipOcc(src, id, occ); });
+    wireDelete($("#xAll", root), () => { src === "pareja" ? delPareja(id) : del("eventos", id); closeSheet(); toast("Borré toda la serie"); });
+  });
+}
+function skipOcc(src, id, occ) {
+  const e = findEv(src, id);
+  if (!e || !ISO.test(occ || "")) return;
+  const exdates = [...new Set([...exOf(e), occ])].sort().slice(-300);
+  e.exdates = exdates;   // para que se vea al momento
+  saveEv(src, id, { exdates });
+  toast(`Quité el ${fLong(occ)}; la serie sigue`);
+  schedule();
+}
+// "Cada semana: jueves y sábado"
+function repText(e) {
+  const r = REPEATS.find((x) => x.k === (e.repeat || "no"));
+  if (!r || r.k === "no") return "";
+  const ds = (e.repeat === "semanal" ? weekDays(e) : []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((n) => DIAS[n]);
+  const txt = ds.length > 1 ? `${r.l}: ${ds.slice(0, -1).join(", ")} y ${ds.at(-1)}` : r.l;
+  const n = exOf(e).length;
+  return txt + (n ? ` (sin ${plural(n, "fecha que quitaste", "fechas que quitaste")})` : "");
+}
+const DIAS_ORDEN = [1, 2, 3, 4, 5, 6, 0];
 function whenText(x, iso) {
   const d = iso || x.date, multi = x.endDate && x.endDate > x.date;
   if (x.allDay || !x.time) return multi ? `Del ${fLong(x.date)} al ${fLong(x.endDate)}` : `${cap(fLong(d))} · todo el día`;
@@ -845,7 +908,8 @@ function openEventDetail(src, id, iso) {
   if (!e) return;
   S.detailIso = iso;
   const cat = evCat(src, e), rep = REPEATS.find((r) => r.k === (e.repeat || "no"));
-  const rem = Array.isArray(e.remind) ? e.remind.map((k) => REMINDERS.find((r) => r.k === k)?.l || k).filter(Boolean) : null;
+  const remK = Array.isArray(e.remind) ? e.remind : src === "pareja" ? null : DEFAULT_REMIND;   // sin elegir: 30 min antes (lo de pareja lo avisa Nuestros Planes)
+  const rem = remK ? remK.map((k) => REMINDERS.find((r) => r.k === k)?.l || k).filter(Boolean) : null;
   const fases = (Array.isArray(e.fases) ? e.fases : []).slice().sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999));
   const hechas = fases.filter((f) => f.done).length;
   const occ = isRepeat(e) ? iso || e.date : e.date, done = evDone(e, occ);
@@ -854,7 +918,7 @@ function openEventDetail(src, id, iso) {
     <button class="btn btn-block ${done ? "btn-done" : ""}" data-act="ev-done" data-src="${src}" data-id="${esc(e.id)}" data-date="${occ}" style="margin-top:14px">${I("check")}${done ? (isRepeat(e) ? "Listo este día · toca para quitar" : "Listo · toca para quitar") : (isRepeat(e) ? "Marcar este día como listo" : "Marcar como listo")}</button>
     <div class="detail">
       <div class="dl">${I("clock")}<span>${esc(whenText(e, iso))}</span></div>
-      ${e.repeat && e.repeat !== "no" ? `<div class="dl">${I("repeat")}<span>${esc(rep?.l || "")}</span></div>` : ""}
+      ${e.repeat && e.repeat !== "no" ? `<div class="dl">${I("repeat")}<span>${esc(repText(e))}</span></div>` : ""}
       ${e.place ? `<div class="dl">${I("pin")}<span>${esc(e.place)}</span></div>` : ""}
       <div class="dl">${I("bell")}<span>${rem ? (rem.length ? esc(rem.join(", ")) : "Sin avisos") : "Avisos de Nuestros Planes"}</span></div>
       ${e.note ? `<div class="note">${esc(e.note)}</div>` : ""}
@@ -865,8 +929,14 @@ function openEventDetail(src, id, iso) {
         <span class="tx"><b>${esc(f.t)}</b><small>${esc([f.date ? cap(fMed(f.date)) : "Sin fecha", f.time ? fTime(f.time) : "", f.dur ? fDur(Number(f.dur)) : ""].filter(Boolean).join(" · "))}</small></span><span></span></div>`).join("")}` : ""}
     ${e.link ? `<a class="btn btn-ink btn-block" href="${esc(e.link)}" target="_blank" rel="noopener" style="margin-top:14px">${I("video")}Abrir el link</a>` : ""}
     <div class="acts"><button class="btn" id="dEdit">${I("edit")}Editar</button><a class="btn" href="${esc(gcalUrl(e, iso))}" target="_blank" rel="noopener">${I("ext")}Google</a><button class="btn" id="dIcs">${I("download")}Apple (.ics)</button>
-      ${src === "pareja" ? `<a class="btn" href="${PLANES_URL}#evento/${esc(e.id)}">${I("heart")}Nuestros Planes</a>` : ""}</div>`,
-  (root) => { $("#dEdit", root).addEventListener("click", () => openEvent(e.id, { src })); $("#dIcs", root).addEventListener("click", () => downloadIcs(e, iso)); });
+      ${src === "pareja" ? `<a class="btn" href="${PLANES_URL}#evento/${esc(e.id)}">${I("heart")}Nuestros Planes</a>` : ""}
+      <button class="btn del" id="dDel">${I("trash")}${isRepeat(e) ? "Borrar…" : "Borrar"}</button></div>`,
+  (root) => {
+    $("#dEdit", root).addEventListener("click", () => openEvent(e.id, { src, occ }));
+    $("#dIcs", root).addEventListener("click", () => downloadIcs(e, iso));
+    if (isRepeat(e)) $("#dDel", root).addEventListener("click", () => openDeleteChoice(src, e.id, occ));
+    else wireDelete($("#dDel", root), () => { src === "pareja" ? delPareja(e.id) : del("eventos", e.id); closeSheet(); toast("Actividad borrada"); });
+  });
 }
 function toggleFase(src, id, fid, { reopen = true } = {}) {
   const e = findEv(src, id);
@@ -1036,7 +1106,7 @@ function openCal(id) {
   const c = id ? cals().find((x) => x.id === id) : null;
   const v = c ? { ...c, space: spaceOf(c) } : { name: "", url: "", on: true, space: "personal" };
   openSheet(`<h2>${c ? "Calendario" : "Agregar un calendario"}</h2>
-    <p class="sub">De Google (lo que ves en Notion Calendar), Apple o Outlook.</p>
+    <p class="sub">De Google o iCloud (lo que ves en Notion Calendar), Apple u Outlook.</p>
     <div class="field"><span class="fl">¿Cuenta como?</span>${spaceSeg(v.space)}</div>
     <label class="field"><span class="fl">Nombre</span><input class="input" id="cN" maxlength="40" value="${esc(v.name)}" placeholder="Ej. Mi Google" autofocus></label>
     <label class="field"><span class="fl">Link del calendario</span><input class="input" id="cU" maxlength="1000" inputmode="url" value="${esc(v.url)}" placeholder="https://….ics o webcal://…"></label>
@@ -1147,7 +1217,7 @@ document.addEventListener("click", (ev) => {
     case "area-edit": openArea(d.k); break;
     case "notion-save": { const v = $("#setNotion").value.trim(); if (v && !/[0-9a-f]{32}/i.test(v.replace(/-/g, ""))) { toast("Ese link no parece de una base de Notion"); return; } putProf({ notion: { db: v, on: !!v } }); toast(v ? "Guardado. En unos minutos se conecta" : "Notion desconectado"); break; }
     case "notion-off": putProf({ notion: { db: "", on: false } }); toast("Notion desconectado"); break;
-    case "notion-cat": putProf({ notion: { cat: d.v } }); toast(`Lo de Notion sin Calendario irá a ${catLabel(d.v)} (en unos minutos)`); break;
+    case "notion-cat": putProf({ notion: { cat: d.v } }); toast(`Lo de Notion irá a ${catLabel(d.v)}`); break;
     case "copy": navigator.clipboard?.writeText(d.v).then(() => toast("Link copiado"), () => toast("No se pudo copiar")); break;
     case "signout": stopAll(); fb.U.signOut(fb.auth); break;
     case "demo-exit": endDemo(); break;

@@ -2,7 +2,7 @@
 // - De la app a Notion: cada evento de trabajo del calendario se copia a la base de datos de Notion que elegiste en Ajustes.
 //   Si lo cambias en la app se actualiza en Notion, y si lo borras se archiva allá.
 // - De Notion a la app: lo que agregues directo en esa base (con fecha) aparece en el calendario de la app,
-//   en Trabajo o en Personal según la columna "Calendario" (si está vacía, va a lo que elegiste en Ajustes).
+//   como Personal, salvo que su columna "Calendario" diga Trabajo (o que en Ajustes elijas que vaya a Trabajo).
 // Solo se tocan en Notion las páginas que creó esta sincronización (las que tienen "ID app").
 // Funciona con cualquier base: si le faltan columnas, las agrega (Fecha, ID app, Lugar, Notas, Área, Calendario, Abrir en la app).
 const { nextStart, parts, toMs, addDays, pad2 } = require("./logica");
@@ -91,14 +91,14 @@ function properties(e, { schema, occ, tz, areaName, appUrl, appId }) {
 }
 
 // Página de Notion → evento para el calendario de la app (en la zona horaria de la persona).
-// defCat: a dónde va si la columna Calendario está vacía ("trabajo" o "personal").
-function pageToEvent(pg, schema, tz, defCat = "trabajo") {
+// defCat: a dónde va si la columna Calendario está vacía ("personal", salvo que en Ajustes elijas "trabajo").
+function pageToEvent(pg, schema, tz, defCat = "personal") {
   const d = ((pg.properties || {})[schema.date] || {}).date;
   if (!d || !d.start) return null;
   const title = plain(((pg.properties || {})[schema.title] || {}).title) || "(Sin título)";
   const lugar = schema.lugar ? plain(((pg.properties || {}).Lugar || {}).rich_text) : "";
   const calSel = schema.cal ? (((pg.properties || {})[schema.cal] || {}).select || {}).name : "";
-  const cat = catFrom(calSel) || (defCat === "personal" ? "personal" : "trabajo");
+  const cat = catFrom(calSel) || (defCat === "trabajo" ? "trabajo" : "personal");
   const ev = { id: pg.id, title: title.slice(0, 300), place: lugar.slice(0, 300), note: "", url: pg.url || "", cat };
   const hhmm = (m) => `${pad2(Math.floor(m / 60))}:${pad2(m % 60)}`;
   if (d.start.length === 10) {
@@ -125,7 +125,7 @@ async function syncUser({ notion, prof, tz, now = Date.now(), appUrl = "", uid =
   const today = parts(now, tz).iso;
   const schema = await ensureSchema(notion, dbId);
   const areas = Array.isArray(prof.areas) ? prof.areas : [];
-  const defCat = prof.notion && prof.notion.cat === "personal" ? "personal" : "trabajo";
+  const defCat = prof.notion && prof.notion.cat === "trabajo" ? "trabajo" : "personal";
   const stats = { enviados: 0, archivados: 0, traidos: 0 };
 
   // 1. De la app a Notion

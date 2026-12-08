@@ -27,8 +27,14 @@ function mxToMs(iso, min) {
 const evEnd = (e) => (e.endDate && e.endDate > e.date && (e.repeat || "no") === "no") ? e.endDate : e.date;
 const isTimed = (e) => !e.allDay && toMin(e.time) != null && evEnd(e) === e.date;
 
-// Siguiente fecha (>= from) en que empieza el evento.
+// Siguiente fecha (>= from) en que empieza el evento (sin las fechas quitadas de la serie desde Mi Agenda: exdates).
 function nextStart(e, from) {
+  let d = nextStart0(e, from);
+  const ex = (e.repeat || "no") !== "no" && Array.isArray(e.exdates) ? e.exdates : [];
+  for (let k = 0; d && ex.length && ex.includes(d) && k < 500; k++) d = nextStart0(e, addDays(d, 1));
+  return d;
+}
+function nextStart0(e, from) {
   if (!e.date || !/^\d{4}-\d{2}-\d{2}$/.test(e.date)) return null;
   const rep = e.repeat || "no";
   if (from <= e.date) return e.date;
