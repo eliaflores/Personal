@@ -1,5 +1,5 @@
 // Service worker de Mi Agenda: guarda la app para abrirla sin internet y muestra los avisos (al tocarlos abre la app).
-const CACHE = "agenda-v6";
+const CACHE = "agenda-v7";
 const SHELL = ["./", "index.html", "app.js", "manifest.json", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {
@@ -39,9 +39,18 @@ self.addEventListener("push", (e) => {
   }));
 });
 
+// Los avisos traen la dirección de GitHub Pages; si esta copia de la app vive en otra (Firebase), se abre aquí mismo.
+function toScope(u) {
+  try {
+    const x = new URL(u, self.registration.scope);
+    if (x.origin === location.origin) return x.href;
+    const i = x.pathname.indexOf("/oficina/");
+    return new URL((i >= 0 ? x.pathname.slice(i + 9) : "") + x.search + x.hash, self.registration.scope).href;
+  } catch (err) { return self.registration.scope; }
+}
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || "./";
+  const url = toScope((e.notification.data && e.notification.data.url) || "./");
   e.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((cs) => {
       for (const c of cs) { if ("focus" in c) { if (c.navigate) c.navigate(url).catch(() => {}); return c.focus(); } }

@@ -14,7 +14,14 @@ const firebaseConfig = {
   appId: "1:12344295289:web:5b54150483457bb94439a8",
 };
 const VAPID_KEY = "BBAeJ9V9CTbcTl3AYxrgkdhqwP3SM7l55cJ-TdnDuH2WG11sF5ROXub4S5ZGS7Ys59P5e-ZbdM8_HqGssgGNYBQ";
-const PLANES_URL = "../planes/";
+// La app vive en dos direcciones con los mismos datos: GitHub Pages y Firebase Hosting.
+// En la app de inicio del iPhone, Google solo deja entrar en la de Firebase (es el mismo sitio que su pantalla de inicio de sesión).
+const ON_GH = /\.github\.io$/.test(location.hostname);
+const FB_APP_URL = "https://personal-75acf.firebaseapp.com/oficina/";
+const PLANES_URL = ON_GH ? "../planes/" : "https://eliaflores.github.io/Personal/planes/";
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const isStandalone = () => !!(window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone === true;
+const needsMove = () => IS_IOS && isStandalone() && ON_GH;
 
 /* ---------- Iconos (trazo fino) ---------- */
 const P = {
@@ -306,13 +313,16 @@ function putPareja(id, data) {
   const rec = clean({ ...data, updatedAt: now });
   if (S.demo) {
     const i = S.pareja.findIndex((x) => x.id === id);
-    if (id && i >= 0) S.pareja[i] = { ...S.pareja[i], ...rec }; else S.pareja.push({ id: newId(), type: "plan", createdBy: "demo", createdAt: now, ...rec });
-    demoSave(); schedule(); return;
+    let nid = id;
+    if (id && i >= 0) S.pareja[i] = { ...S.pareja[i], ...rec }; else S.pareja.push({ id: (nid = newId()), type: "plan", createdBy: "demo", createdAt: now, ...rec });
+    demoSave(); schedule(); return nid;
   }
-  if (!S.couple) { toast("No encontré tu espacio de Nuestros Planes"); return; }
+  if (!S.couple) { toast("No encontré tu espacio de Nuestros Planes"); return null; }
   const { F, db } = fb;
-  if (id) F.updateDoc(F.doc(db, "planes", S.couple.id, "eventos", id), rec).catch(writeErr);
-  else F.addDoc(F.collection(db, "planes", S.couple.id, "eventos"), { type: "plan", planId: null, ...rec, createdBy: me(), createdAt: now }).catch(writeErr);
+  if (id) { F.updateDoc(F.doc(db, "planes", S.couple.id, "eventos", id), rec).catch(writeErr); return id; }
+  const ref = F.doc(F.collection(db, "planes", S.couple.id, "eventos"));
+  F.setDoc(ref, { type: "plan", planId: null, ...rec, createdBy: me(), createdAt: now }).catch(writeErr);
+  return ref.id;
 }
 function delPareja(id) {
   if (S.demo) { S.pareja = S.pareja.filter((x) => x.id !== id); demoSave(); schedule(); return; }
@@ -439,15 +449,28 @@ function route() {
 const go = (h) => { if (location.hash !== "#" + h) location.hash = h; else render(); };
 
 /* ---------- Pintar ---------- */
+// Si algo truena al pintar, se ve el error y cómo repararlo (en vez de una pantalla que no abre).
 function render() {
+  if (drag && drag.on) { drag.pending = true; return; }
+  try { renderApp(); }
+  catch (e) {
+    console.error(e);
+    window.__agendaVivo = true;
+    app.innerHTML = `<div class="signin"><div class="err-card"><h2>Algo no salió</h2><p>Hubo un error al mostrar tu agenda. Lo que tienes guardado está bien.</p>
+      <p class="err-det">${esc(String((e && e.message) || e))}</p>
+      <div class="acts"><button class="btn btn-ink" onclick="__agendaReparar()">Reparar y abrir</button><button class="btn" onclick="location.reload()">Reintentar</button></div></div></div>`;
+  }
+}
+function renderApp() {
   if (S.error) return renderError();
   if (!S.demo && !S.authReady) return;
   if (!S.demo && !S.user) return renderSignIn();
-  if (!S.prof) { app.innerHTML = `<div class="loading">Abriendo tu agenda…</div>`; return; }
+  if (!S.prof) { if (!window.__agendaAtorada) app.innerHTML = `<div class="loading">Abriendo tu agenda…</div>`; return; }
   const r = route(), tab = TABS.find((t) => t.k === r.v) || TABS[0];
   const a = document.activeElement, keep = a && app.contains(a) && a.id ? { id: a.id, v: a.value, s: a.selectionStart, e: a.selectionEnd } : null;
   const content = { calendario: viewCalendario, pendientes: viewTodos, cumples: viewCumples, ajustes: viewAjustes }[tab.k]();
   app.innerHTML = shell(tab, content);
+  window.__agendaVivo = true;
   if (keep) { const el = document.getElementById(keep.id); if (el) { el.value = keep.v; el.focus(); try { el.setSelectionRange(keep.s, keep.e); } catch (e) {} } }
   document.title = tab.k === "calendario" ? "Mi Agenda" : `${tab.l} · Mi Agenda`;
   if (r.open && r.id && !pendingOpen) pendingOpen = r;
@@ -539,7 +562,8 @@ function weekHtml(ws, t) {
   const lanes = Math.max(1, ...bars.map((b) => b.lane + 1));
   const barHtml = (b) => {
     const x = b.x, cls = ["bar", b.span ? "span" : "", b.cl ? "cl" : "", b.cr ? "cr" : "", x.done ? "done" : "", x.kind === "fase" ? "fase" : ""].filter(Boolean).join(" ");
-    return `<button class="${cls}" ${actAttrs(x, b.iso)} style="grid-column:${b.c0 + 1} / ${b.c1 + 2};grid-row:${b.lane + 2};--c:${x.color}" title="${esc(x.title)}"><span>${x.done ? "✓ " : ""}${x.time && !b.span ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span></button>`;
+    const dr = x.kind === "ev" || x.kind === "fase" || x.kind === "todo" ? `data-drag="${x.kind}"${x.fid ? ` data-fid="${esc(x.fid)}"` : ""}` : `data-nodrag="${x.kind === "ext" ? esc(x.srcKind || "otro calendario") : x.kind}"`;
+    return `<button class="${cls}" ${actAttrs(x, b.iso)} ${dr} style="grid-column:${b.c0 + 1} / ${b.c1 + 2};grid-row:${b.lane + 2};--c:${x.color}" title="${esc(x.title)}"><span>${x.done ? "✓ " : ""}${x.time && !b.span ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span></button>`;
   };
   const cells = days.map((iso, c) => `<button class="cell ${iso.slice(0, 7) !== S.month ? "out" : ""} ${iso === t ? "today" : ""} ${iso === S.sel ? "sel" : ""}" data-act="day" data-date="${iso}" style="grid-column:${c + 1}" aria-label="${esc(fLong(iso))}${total[c] ? ", " + plural(total[c], "cosa", "cosas") : ""}"><span class="n">${parse(iso).getDate()}</span></button>`).join("");
   return `<div class="wk" style="grid-template-rows:var(--nh) repeat(${lanes}, var(--lh)) minmax(var(--pb), 1fr)">${cells}${bars.map(barHtml).join("")}</div>`;
@@ -892,7 +916,7 @@ function repText(e) {
   const r = REPEATS.find((x) => x.k === (e.repeat || "no"));
   if (!r || r.k === "no") return "";
   const ds = (e.repeat === "semanal" ? weekDays(e) : []).slice().sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7)).map((n) => DIAS[n]);
-  const txt = ds.length > 1 ? `${r.l}: ${ds.slice(0, -1).join(", ")} y ${ds.at(-1)}` : r.l;
+  const txt = ds.length > 1 ? `${r.l}: ${ds.slice(0, -1).join(", ")} y ${ds[ds.length - 1]}` : r.l;
   const n = exOf(e).length;
   return txt + (n ? ` (sin ${plural(n, "fecha que quitaste", "fechas que quitaste")})` : "");
 }
@@ -1147,7 +1171,7 @@ function openArea(k, space) {
 /* ---------- Avisos (push) ---------- */
 function pushStateText() {
   if (S.demo) return "En la demo no se mandan avisos. Entra con Google para activarlos.";
-  if (!("Notification" in window) || !("serviceWorker" in navigator)) return /iPhone|iPad/.test(navigator.userAgent) ? "En iPhone: primero agrega la app a tu pantalla de inicio y ábrela desde ahí." : "Este navegador no permite avisos.";
+  if (!("Notification" in window) || !("serviceWorker" in navigator)) return IS_IOS ? `En iPhone: primero agrega la app a tu pantalla de inicio${ON_GH ? ` desde ${FB_APP_SHORT}` : ""} y ábrela desde ahí.` : "Este navegador no permite avisos.";
   if (Notification.permission === "granted" && localStore("oficina.push")) return "Activados.";
   if (Notification.permission === "denied") return "Bloqueados. Actívalos en los ajustes del cel para esta app.";
   return "Toca Activar para recibir avisos aquí.";
@@ -1173,7 +1197,14 @@ async function enablePush() {
 }
 
 let toastTimer = 0;
-function toast(msg) { const root = $("#toastRoot"); root.innerHTML = `<div class="toast" role="status">${esc(msg)}</div>`; clearTimeout(toastTimer); toastTimer = setTimeout(() => (root.innerHTML = ""), 2600); }
+// toast("Guardado") o toast("Movido", { undo: () => ..., ms: 6000 })
+function toast(msg, o = {}) {
+  const root = $("#toastRoot");
+  root.innerHTML = `<div class="toast" role="status"><span>${esc(msg)}</span>${o.undo ? `<button type="button" class="toast-btn">Deshacer</button>` : ""}</div>`;
+  clearTimeout(toastTimer);
+  if (o.undo) root.querySelector(".toast-btn").onclick = () => { clearTimeout(toastTimer); root.innerHTML = ""; o.undo(); };
+  toastTimer = setTimeout(() => (root.innerHTML = ""), o.ms || (o.undo ? 7000 : 2600));
+}
 const saveSet = (k, set) => localStore(k, JSON.stringify([...set]));
 
 /* ---------- Clics (un solo escucha para toda la app) ---------- */
@@ -1218,7 +1249,7 @@ document.addEventListener("click", (ev) => {
     case "notion-save": { const v = $("#setNotion").value.trim(); if (v && !/[0-9a-f]{32}/i.test(v.replace(/-/g, ""))) { toast("Ese link no parece de una base de Notion"); return; } putProf({ notion: { db: v, on: !!v } }); toast(v ? "Guardado. En unos minutos se conecta" : "Notion desconectado"); break; }
     case "notion-off": putProf({ notion: { db: "", on: false } }); toast("Notion desconectado"); break;
     case "notion-cat": putProf({ notion: { cat: d.v } }); toast(`Lo de Notion irá a ${catLabel(d.v)}`); break;
-    case "copy": navigator.clipboard?.writeText(d.v).then(() => toast("Link copiado"), () => toast("No se pudo copiar")); break;
+    case "copy": { const ok = d.ok || "Link copiado"; if (navigator.clipboard) navigator.clipboard.writeText(d.v).then(() => toast(ok), () => toast("No se pudo copiar: mantén presionada la dirección")); else toast("Mantén presionada la dirección para copiarla"); break; }
     case "signout": stopAll(); fb.U.signOut(fb.auth); break;
     case "demo-exit": endDemo(); break;
     case "demo": startDemo(); break;
@@ -1247,29 +1278,192 @@ document.addEventListener("submit", (ev) => {
   }
 });
 
+/* ---------- Arrastrar barras a otro día (en la compu, con mouse o trackpad) ---------- */
+let drag = null, dragEndedAt = 0;   // dragEndedAt: el clic que el navegador manda justo al soltar no debe abrir nada
+const canDrag = () => matchMedia("(pointer: fine) and (min-width: 760px)").matches;
+// Fecha de la casilla del mes que está bajo el puntero (aunque haya barras encima).
+function dateAt(x, y) {
+  for (const wk of document.querySelectorAll(".cal .wk")) {
+    const r = wk.getBoundingClientRect();
+    if (y < r.top || y > r.bottom || x < r.left || x > r.right) continue;
+    const c = Math.min(6, Math.max(0, Math.floor(((x - r.left) / r.width) * 7)));
+    return wk.querySelectorAll(".cell")[c]?.dataset.date || null;
+  }
+  return null;
+}
+// Qué se está moviendo y qué días ocupa.
+function dragInfo(b) {
+  const k = b.dataset.drag, id = b.dataset.id;
+  if (k === "todo") { const t = S.todos.find((x) => x.id === id); return t && t.due ? { k, t, s: t.due, end: t.due } : null; }
+  const src = b.dataset.src, e = findEv(src, id);
+  if (!e) return null;
+  if (k === "fase") { const f = (e.fases || []).find((x) => x.id === b.dataset.fid); return f && f.date ? { k, src, e, f, s: f.date, end: f.date } : null; }
+  if (isRepeat(e)) return { k: "serie", src, e, occ: b.dataset.date, s: b.dataset.date, end: b.dataset.date };
+  return { k: "ev", src, e, s: e.date, end: e.endDate && e.endDate > e.date ? e.endDate : e.date };
+}
+function startDrag() {
+  const b = drag.bar;
+  if (!b.dataset.drag) {
+    const why = b.dataset.nodrag;
+    toast(why === "cumple" ? "Los cumpleaños no se mueven" : `Esto viene de ${why}: muévelo allá y aquí se actualiza solo`);
+    drag.blocked = true; return;
+  }
+  const info = dragInfo(b);
+  if (!info) { drag.blocked = true; return; }
+  const r = b.getBoundingClientRect(), g = document.createElement("div");
+  g.className = "drag-ghost";
+  g.style.cssText = `width:${Math.max(90, Math.min(r.width, 240))}px;--c:${b.style.getPropertyValue("--c")}`;
+  g.textContent = b.textContent.trim();
+  document.body.appendChild(g);
+  Object.assign(drag, { on: true, info, ghost: g, dx: drag.x0 - r.left, dy: drag.y0 - r.top });
+  document.body.classList.add("is-dragging");
+  getSelection()?.removeAllRanges();
+  document.querySelectorAll(".wk .bar[data-drag]").forEach((x) => { if (x.dataset.id === b.dataset.id && x.dataset.drag === b.dataset.drag && (x.dataset.fid || "") === (b.dataset.fid || "")) x.classList.add("dragging"); });
+}
+function paintDrop() {
+  document.querySelectorAll(".cal .cell.drop").forEach((c) => c.classList.remove("drop"));
+  if (!drag.to) return;
+  const dl = diffDays(drag.from, drag.to), s = addDays(drag.info.s, dl), e = addDays(drag.info.end, dl);
+  document.querySelectorAll(".cal .cell").forEach((c) => { if (c.dataset.date >= s && c.dataset.date <= e) c.classList.add("drop"); });
+}
+function endDrag(d) {
+  d.ghost?.remove();
+  document.body.classList.remove("is-dragging");
+  document.querySelectorAll(".wk .bar.dragging").forEach((x) => x.classList.remove("dragging"));
+  document.querySelectorAll(".cal .cell.drop").forEach((c) => c.classList.remove("drop"));
+}
+document.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || ev.pointerType === "touch" || !canDrag()) return;
+  const bar = ev.target.closest(".wk .bar"), from = bar && dateAt(ev.clientX, ev.clientY);
+  if (from) drag = { bar, from, to: from, x0: ev.clientX, y0: ev.clientY, on: false };
+});
+document.addEventListener("pointermove", (ev) => {
+  if (!drag || drag.blocked) return;
+  if (!drag.on) { if (Math.abs(ev.clientX - drag.x0) + Math.abs(ev.clientY - drag.y0) < 6) return; startDrag(); if (!drag.on) return; }
+  ev.preventDefault();
+  drag.ghost.style.transform = `translate(${ev.clientX - drag.dx}px, ${ev.clientY - drag.dy}px)`;
+  const to = dateAt(ev.clientX, ev.clientY);
+  if (to !== drag.to) { drag.to = to; paintDrop(); }
+});
+document.addEventListener("pointerup", () => {
+  const d = drag;
+  drag = null;
+  if (!d || (!d.on && !d.blocked)) return;
+  dragEndedAt = Date.now();   // para que soltar no abra la actividad
+  if (!d.on) return;
+  endDrag(d);
+  if (d.to && d.to !== d.from) dropTo(d.info, diffDays(d.from, d.to), d.to);
+  else if (d.pending) render();
+});
+const cancelDrag = () => { const d = drag; drag = null; if (d && d.on) { endDrag(d); dragEndedAt = Date.now(); if (d.pending) render(); } };
+document.addEventListener("pointercancel", cancelDrag);
+document.addEventListener("keydown", (ev) => { if (ev.key === "Escape" && drag && drag.on) cancelDrag(); });
+document.addEventListener("click", (ev) => { if (Date.now() - dragEndedAt < 80) { ev.preventDefault(); ev.stopImmediatePropagation(); } }, true);
+
+const applyEv = (src, id, patch) => { const cur = findEv(src, id); if (cur) Object.assign(cur, patch); saveEv(src, id, patch); schedule(); };
+function dropTo(info, dl, to) {
+  const sh = (iso) => addDays(iso, dl);
+  S.sel = to;
+  if (info.k === "todo") {
+    const id = info.t.id, old = info.t.due, set = (due) => { info.t.due = due; put("pendientes", id, { due }); schedule(); };
+    set(sh(old)); toast(`Pendiente movido al ${fLong(sh(old))}`, { undo: () => set(old) }); return;
+  }
+  const { src, e } = info;
+  if (info.k === "fase") {
+    const fid = info.f.id, old = info.f.date;
+    const set = (date) => { const cur = findEv(src, e.id); if (!cur) return; const fases = (cur.fases || []).map((f) => (f.id === fid ? { ...f, date } : f)); applyEv(src, e.id, { fases, fasesN: fases.length }); };
+    set(sh(old)); toast(`Fase movida al ${fLong(sh(old))}`, { undo: () => set(old) }); return;
+  }
+  if (info.k === "ev") {
+    const before = { date: e.date }, after = { date: sh(e.date) };
+    if (e.endDate) { before.endDate = e.endDate; after.endDate = sh(e.endDate); }
+    applyEv(src, e.id, after); toast(`Movida al ${fLong(after.date)}`, { undo: () => applyEv(src, e.id, before) }); return;
+  }
+  schedule();
+  openMoveChoice(src, e.id, info.occ, to, dl);
+}
+// Toda la serie se recorre: inicio, días de la semana, fechas quitadas y las ya marcadas como listas.
+function seriesShift(src, e, dl) {
+  const sh = (iso) => addDays(iso, dl), p = { date: sh(e.date) };
+  if (src !== "pareja" && e.repeat === "semanal" && Array.isArray(e.dias) && e.dias.length) p.dias = e.dias.map((d) => (((Number(d) + dl) % 7) + 7) % 7).sort((a, b) => a - b);
+  if (exOf(e).length) p.exdates = e.exdates.map(sh);
+  if (Array.isArray(e.hechos) && e.hechos.length) p.hechos = e.hechos.map(sh);
+  return p;
+}
+function openMoveChoice(src, id, occ, to, dl) {
+  const e = findEv(src, id);
+  if (!e) return;
+  const moved = seriesShift(src, e, dl), before = Object.fromEntries(Object.keys(moved).map((k) => [k, Array.isArray(e[k]) ? e[k].slice() : e[k]]));
+  const allTxt = e.repeat === "semanal" ? repText({ ...e, ...moved }).replace(/ \(sin .*\)$/, "") : `Todas las fechas, ${plural(Math.abs(dl), "día", "días")} ${dl > 0 ? "después" : "antes"}`;
+  openSheet(`<h2>Mover “${esc(e.title || "Actividad")}”</h2>
+    <p class="sub">${esc(repText(e))}. ¿Mueves solo este día o toda la serie?</p>
+    <div class="choose">
+      <button id="mOne">${I("cal")}Solo este día<small>${esc(cap(fMed(occ)))} → ${esc(fMed(to))}</small></button>
+      <button id="mAll">${I("repeat")}Toda la serie<small>${esc(allTxt)}</small></button>
+    </div>
+    <div class="acts"><button class="btn" data-close>Cancelar</button></div>`,
+  (root) => {
+    $("#mOne", root).addEventListener("click", () => { closeSheet(); moveOne(src, id, occ, to); });
+    $("#mAll", root).addEventListener("click", () => { closeSheet(); applyEv(src, id, moved); toast("Moví toda la serie", { undo: () => applyEv(src, id, before) }); });
+  });
+}
+// Solo una fecha: se quita de la serie y queda una copia suelta en el día nuevo.
+function moveOne(src, id, occ, to) {
+  const e = findEv(src, id);
+  if (!e || !ISO.test(occ || "")) return;
+  const oldEx = exOf(e).slice();
+  const { id: _id, notionId, createdAt, updatedAt, exdates, hechos, dias, done, doneAt, endDate, fases, fasesN, ...rest } = e;
+  const copy = { ...rest, date: to, repeat: "no" };
+  if (Array.isArray(hechos) && hechos.includes(occ)) Object.assign(copy, { done: true, doneAt: Date.now() });
+  applyEv(src, id, { exdates: [...new Set([...oldEx, occ])].sort().slice(-300) });
+  const nid = saveEv(src, null, copy);
+  toast(`Moví solo el ${fMed(occ)} al ${fMed(to)}`, { undo: () => { applyEv(src, id, { exdates: oldEx }); if (nid) (src === "pareja" ? delPareja(nid) : del("eventos", nid)); } });
+}
+
 /* ---------- Entrar ---------- */
+const FB_APP_SHORT = FB_APP_URL.replace("https://", "").replace(/\/$/, "");
+function moveHtml() {
+  return `<div class="mover"><b>En la app del iPhone, Google ya no deja entrar desde esta dirección.</b> Ábrela desde su dirección nueva: es la misma agenda, con todo lo tuyo.
+    <span class="url">${FB_APP_SHORT}</span>
+    <ol><li>Toca <b>Copiar dirección</b>.</li><li>Abre <b>Safari</b> y pégala arriba.</li><li>Toca Compartir → <b>Agregar a inicio</b>.</li><li>Abre la app nueva y entra con Google. Este ícono ya lo puedes borrar.</li></ol>
+    <button class="btn btn-ink btn-block" data-act="copy" data-v="${FB_APP_URL}" data-ok="Copiada. Ahora pégala en Safari">Copiar dirección</button></div>`;
+}
 function renderSignIn() {
+  window.__agendaVivo = true;
+  const move = needsMove();
+  // En Safari del iPhone (sin agregarla a inicio) sí se puede entrar aquí, pero la app de inicio conviene hacerla desde la dirección nueva.
+  const tip = IS_IOS && ON_GH && !move ? `<p class="hint" style="margin-top:14px;font-size:13.5px;color:var(--muted)">¿La quieres como app en el iPhone? Agrégala a inicio desde <b>${FB_APP_SHORT}</b> (ahí sí te deja entrar con Google).</p>` : "";
   app.innerHTML = `<div class="signin"><div class="signin-in">
     <h1>Mi Agenda</h1>
     <p>Tu trabajo, tu día a día y tus planes en pareja, en un solo calendario.</p>
-    <ul><li><i class="dot" style="background:${catColor("trabajo")}"></i> Trabajo · <i class="dot" style="background:${catColor("personal")}"></i> Personal · <i class="dot" style="background:${catColor("pareja")}"></i> Pareja</li><li>Actividades con hora, duración y fases</li><li>Pendientes y cumpleaños</li><li>Avisos al cel y resumen del día</li></ul>
-    <button class="btn btn-ink btn-block g-btn" data-act="signin" style="min-height:48px">${GOOGLE}Entrar con Google</button>
-    <button class="btn btn-text btn-block" data-act="demo" style="margin-top:8px">Ver la demo sin cuenta</button>
+    ${move ? moveHtml() : `<ul><li><i class="dot" style="background:${catColor("trabajo")}"></i> Trabajo · <i class="dot" style="background:${catColor("personal")}"></i> Personal · <i class="dot" style="background:${catColor("pareja")}"></i> Pareja</li><li>Actividades con hora, duración y fases</li><li>Pendientes y cumpleaños</li><li>Avisos al cel y resumen del día</li></ul>
+    <button class="btn btn-ink btn-block g-btn" data-act="signin" style="min-height:48px">${GOOGLE}Entrar con Google</button>`}
+    <button class="btn btn-text btn-block" data-act="demo" style="margin-top:8px">Ver la demo sin cuenta</button>${tip}
   </div></div>`;
 }
+function authMsg(e) {
+  const c = (e && e.code) || "";
+  if (c === "auth/unauthorized-domain") return "Falta autorizar este sitio en Firebase → Authentication → Settings → Authorized domains: " + location.hostname;
+  if (c === "auth/network-request-failed") return "Sin internet. Vuelve a intentar.";
+  if (c === "auth/web-storage-unsupported") return "Este navegador no deja guardar la sesión (¿estás en modo privado?).";
+  return `No se pudo iniciar sesión${c ? ` (${c.replace("auth/", "")})` : ""}.`;
+}
 async function signIn() {
-  try {
-    await loadFirebase();
-    const provider = new fb.U.GoogleAuthProvider();
-    try { await fb.U.signInWithPopup(fb.auth, provider); }
-    catch (e) {
-      if (e && (e.code === "auth/popup-blocked" || e.code === "auth/operation-not-supported-in-this-environment")) fb.U.signInWithRedirect(fb.auth, provider);
-      else if (e && e.code === "auth/unauthorized-domain") toast("Falta autorizar este sitio en Firebase → Authentication → Authorized domains: " + location.hostname);
-      else if (e && e.code !== "auth/popup-closed-by-user" && e.code !== "auth/cancelled-popup-request") toast("No se pudo iniciar sesión.");
-    }
-  } catch (e) { toast("No se pudo cargar Firebase. Revisa tu internet."); }
+  if (needsMove()) { render(); return; }
+  try { await loadFirebase(); } catch (e) { toast("No se pudo cargar Firebase. Revisa tu internet."); return; }
+  const provider = new fb.U.GoogleAuthProvider();
+  const redirect = () => { localStore("agenda.redir", "1"); provider.setCustomParameters({ prompt: "select_account" }); return fb.U.signInWithRedirect(fb.auth, provider).catch((e) => toast(authMsg(e), { ms: 6000 })); };
+  // En la app de inicio del iPhone las ventanitas de Google no regresan a la app: se entra yendo a Google y volviendo.
+  if (IS_IOS && isStandalone()) return redirect();
+  try { await fb.U.signInWithPopup(fb.auth, provider); }
+  catch (e) {
+    const c = e && e.code;
+    if (c === "auth/popup-blocked" || c === "auth/operation-not-supported-in-this-environment") redirect();
+    else if (c !== "auth/popup-closed-by-user" && c !== "auth/cancelled-popup-request") toast(authMsg(e), { ms: 6000 });
+  }
 }
 function renderError() {
+  window.__agendaVivo = true;
   app.innerHTML = `<div class="signin"><div class="err-card"><h2>Algo no salió</h2><p>${esc(S.error)}</p>
     <div class="acts"><button class="btn btn-ink" onclick="location.reload()">Reintentar</button>${S.user ? `<button class="btn" data-act="signout">Salir</button>` : ""}</div></div></div>`;
 }
@@ -1301,6 +1495,8 @@ if ("serviceWorker" in navigator) {
 if (new URLSearchParams(location.search).has("demo") || localStore("oficina.modo") === "demo") { startDemo(); openNuevo(); }
 else {
   loadFirebase().then(({ auth, U }) => {
+    // Al volver de Google (entrada por redirección), si algo falló se dice qué.
+    if (localStore("agenda.redir")) { localStore("agenda.redir", null); U.getRedirectResult(auth).catch((e) => { console.error(e); toast(authMsg(e), { ms: 8000 }); }); }
     U.onAuthStateChanged(auth, (user) => {
       stopAll();
       Object.assign(S, { authReady: true, user, prof: null, events: [], pareja: [], couple: null, parejaState: "cargando", todos: [], cumples: [], ext: {}, error: "" });
@@ -1310,6 +1506,7 @@ else {
   }).catch((e) => {
     console.error(e);
     S.authReady = true;
+    window.__agendaVivo = true;
     app.innerHTML = `<div class="signin"><div class="err-card"><h2>Sin conexión</h2><p>No se pudo cargar Firebase. Revisa tu internet y vuelve a intentar.</p>
       <div class="acts"><button class="btn btn-ink" onclick="location.reload()">Reintentar</button><button class="btn" data-act="demo">Ver la demo</button></div></div></div>`;
   });
