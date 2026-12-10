@@ -228,6 +228,7 @@ module.exports.cumpleReminder = cumpleReminder;
 // (los mismos avisos que se eligieron en ella). Las llaves de lo enviado llevan ":f-<id>" al final.
 function phaseReminders(e, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 } = {}) {
   const out = [];
+  if (e && (e.repeat || "no") === "no" && e.cancelada) return out;   // si la actividad se canceló, sus fases tampoco avisan
   for (const ph of Array.isArray(e && e.fases) ? e.fases : []) {
     if (!ph || ph.done || !ph.id || !ISO.test(ph.date || "")) continue;
     const suffix = `:f-${ph.id}`, own = {};
@@ -243,3 +244,6 @@ module.exports.phaseReminders = phaseReminders;
 // ¿La actividad ya quedó lista ese día? (en las que se repiten se marca cada día: hechos)
 const evDoneOn = (e, occ) => (e && (e.repeat || "no") !== "no" ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!(e && e.done));
 module.exports.evDoneOn = evDoneOn;
+// ¿Se canceló ese día? (en las que se repiten se cancela cada día: canceladas). Lo cancelado no avisa.
+const evCancelOn = (e, occ) => (e && (e.repeat || "no") !== "no" ? Array.isArray(e.canceladas) && e.canceladas.includes(occ) : !!(e && e.cancelada));
+module.exports.evCancelOn = evCancelOn;

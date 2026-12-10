@@ -210,6 +210,15 @@ svg { width: 18px; height: 18px; flex: none; }
 .cb.ok.on { background: #2E9A5E; border-color: #2E9A5E; color: #fff; }
 .btn-done { background: #2E9A5E; border-color: #2E9A5E; color: #fff; }
 .btn-done:hover { background: #26844F; }
+/* Cancelada: tachada y en rojo */
+.cb.no { border-radius: 50%; justify-self: end; }
+.cb.no.on { background: #D12F2F; border-color: #D12F2F; color: #fff; }
+.btn-cancel { background: #D12F2F; border-color: #D12F2F; color: #fff; }
+.btn-cancel:hover { background: #B42525; }
+.st2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+.st2 .btn { min-width: 0; white-space: nowrap; }
+h2.tachado { text-decoration: line-through; text-decoration-color: #D12F2F; text-decoration-thickness: 2px; }
+.it.cancel .x b span { text-decoration: line-through; text-decoration-thickness: 1.5px; color: #D12F2F; }
 .legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .xtras .sp { flex: 1; }
 .it.past { opacity: .42; }
@@ -295,6 +304,8 @@ svg { width: 18px; height: 18px; flex: none; }
 .wk .bar.cr { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .wk .bar.fase { background: transparent; border-left-style: dotted; }
 .wk .bar.done:not(.span) { color: color-mix(in srgb, var(--c) 75%, var(--ink)); }
+.wk .bar.cancel > span { text-decoration: line-through; text-decoration-thickness: 1.5px; }
+.wk .bar.cancel:not(.span) { color: #C42A2A; }
 @media (min-width: 760px) {
   .wk { --nh: 32px; --lh: 19px; --pb: 10px; row-gap: 3px; min-height: 122px; }
   .cell { padding: 5px; }
@@ -429,6 +440,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 <div id="app"><div class="loading">Abriendo tu agenda…</div></div>
 <div id="sheetRoot"></div>
 <div id="toastRoot"></div>
-<script type="module" src="app.js?v=10"></script>
+<script type="module" src="app.js?v=11"></script>
 </body>
 </html>
