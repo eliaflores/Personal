@@ -302,23 +302,32 @@ function buildICS({ name = "Mi Agenda", tz = DEFAULT_TZ, events = [], todos = []
     const d0 = rep ? nextRaw(e, e.date) || e.date : e.date;
     const ex = rep && Array.isArray(e.exdates) ? e.exdates.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x)) : [];
     const s = toMin(e.time);
+    // Canceladas: la que no se repite sale "Cancelada · …"; en una serie, ese día sale aparte como cancelado.
+    const cxl = rep && Array.isArray(e.canceladas) ? e.canceladas.filter((x) => /^\d{4}-\d{2}-\d{2}$/.test(x) && !ex.includes(x) && x >= d0 && nextRaw(e, x) === x) : [];
+    const over = [];
     if (e.allDay || s == null) {
       const end = e.endDate && e.endDate > e.date && !rep ? e.endDate : d0;
       extra.push(`DTSTART;VALUE=DATE:${dateVal(d0)}`, `DTEND;VALUE=DATE:${dateVal(addDays(end, 1))}`);
       if (ex.length) extra.push(`EXDATE;VALUE=DATE:${ex.map(dateVal).join(",")}`);
+      for (const c of cxl) over.push([`RECURRENCE-ID;VALUE=DATE:${dateVal(c)}`, `DTSTART;VALUE=DATE:${dateVal(c)}`, `DTEND;VALUE=DATE:${dateVal(addDays(c, 1))}`]);
     } else {
       let en = toMin(e.endTime);
       if (en == null || en <= s) en = Math.min(s + 60, 23 * 60 + 59);
       if (rep) { needTz = true; extra.push(`DTSTART;TZID=${tz}:${localStamp(d0, s)}`, `DTEND;TZID=${tz}:${localStamp(d0, en)}`); }
       else extra.push(`DTSTART:${utcStamp(toMs(e.date, s, tz))}`, `DTEND:${utcStamp(toMs(e.date, en, tz))}`);
       if (ex.length) extra.push(`EXDATE;TZID=${tz}:${ex.map((x) => localStamp(x, s)).join(",")}`);
+      for (const c of cxl) over.push([`RECURRENCE-ID;TZID=${tz}:${localStamp(c, s)}`, `DTSTART;TZID=${tz}:${localStamp(c, s)}`, `DTEND;TZID=${tz}:${localStamp(c, en)}`]);
     }
     if (rep) extra.push(`RRULE:${rep}`);
     if (e.place) extra.push(`LOCATION:${escText(e.place)}`);
     const desc = [e.note, e.link].filter(Boolean).join("\n\n");
     if (desc) extra.push(`DESCRIPTION:${escText(desc)}`);
     if (appUrl && e.id) extra.push(`URL:${appUrl}#evento/${e.id}`);
-    ev(`${e.id || Math.random().toString(36).slice(2)}@mi-oficina`, e.title || "Evento", extra);
+    const cancelled = !rep && !!e.cancelada;
+    if (cancelled) extra.push("STATUS:CANCELLED");
+    const uid = `${e.id || Math.random().toString(36).slice(2)}@mi-oficina`;
+    ev(uid, (cancelled ? "Cancelada · " : "") + (e.title || "Evento"), extra);
+    for (const o of over) ev(uid, `Cancelada · ${e.title || "Evento"}`, [...o, "STATUS:CANCELLED", ...(e.place ? [`LOCATION:${escText(e.place)}`] : [])]);
     // Cada fase sale como su propio evento: "Actividad · Fase"
     for (const ph of Array.isArray(e.fases) ? e.fases : []) {
       if (!ph || !ph.id || !/^\d{4}-\d{2}-\d{2}$/.test(ph.date || "")) continue;

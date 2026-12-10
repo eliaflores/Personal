@@ -56,7 +56,9 @@ async function send(tokens, m, path, tag) {
       const upd = {};
       // Cuenta regresiva
       const due = dueReminders(e, now, e.avisos || {});
-      if (due.length) {
+      // Si se canceló en Mi Agenda (ese día, o toda si no se repite), no avisa.
+      const cancelada = (o) => ((e.repeat || "no") !== "no" ? Array.isArray(e.canceladas) && e.canceladas.includes(o) : !!e.cancelada);
+      if (due.length && !cancelada(due[0].occ)) {
         const r = due[0];
         const m = message(e, r);
         const ok = await send(all, m, "#evento/" + d.id, "ev-" + d.id);

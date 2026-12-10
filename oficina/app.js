@@ -60,6 +60,7 @@ const CATS = {
 };
 const CAT_KEYS = ["trabajo", "personal", "pareja"];
 const DONE_COLOR = "#2E9A5E";   // lo que ya quedó listo se ve en verde
+const CANCEL_COLOR = "#D12F2F";   // lo que se canceló se ve tachado y en rojo
 const catColor = (k) => (CATS[k] || CATS.trabajo).c;
 const catLabel = (k) => (k === "pareja" ? partnerName() : (CATS[k] || CATS.trabajo).l);
 const PALETTE = ["#E3B21E", "#3E82E0", "#36A267", "#E07B39", "#9B6BE0", "#E05A8A", "#2FA6A0", "#D9534F", "#8C8C8C"];
@@ -167,6 +168,8 @@ const cumpleAge = (c, iso) => { const y = Number(c && c.anio); return y > 1900 &
 const isRepeat = (e) => (e.repeat || "no") !== "no";
 // ¿Ya quedó lista? En las que se repiten se marca cada día por separado (hechos: ["2026-12-08", …]).
 const evDone = (e, occ) => (isRepeat(e) ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!e.done);
+// ¿Se canceló? (una junta que ya no va). En las que se repiten se cancela cada día por separado (canceladas: [fechas]).
+const evCancel = (e, occ) => (isRepeat(e) ? Array.isArray(e.canceladas) && e.canceladas.includes(occ) : !!e.cancelada);
 const evDur = (e) => (Number(e.dur) > 0 ? Number(e.dur) : toMin(e.endTime) > toMin(e.time) ? toMin(e.endTime) - toMin(e.time) : null);
 
 /* ---------- Estado ---------- */
@@ -222,8 +225,8 @@ function dayItems(iso, { cats = S.show, extras = S.extras } = {}) {
       if (occursOn(e, iso)) {
         const multi = !isRepeat(e) && e.endDate && e.endDate > e.date;
         const timed = !e.allDay && toMin(e.time) != null && !multi;
-        const occ = isRepeat(e) ? iso : e.date, done = evDone(e, occ);
-        out.push({ kind: "ev", src, id: e.id, cat, occ, done, color: done ? DONE_COLOR : catColor(cat), span: multi ? { s: e.date, e: e.endDate } : null,
+        const occ = isRepeat(e) ? iso : e.date, cancel = evCancel(e, occ), done = !cancel && evDone(e, occ);
+        out.push({ kind: "ev", src, id: e.id, cat, occ, done, cancel, color: cancel ? CANCEL_COLOR : done ? DONE_COLOR : catColor(cat), span: multi ? { s: e.date, e: e.endDate } : null,
           title: e.title || "Actividad", time: timed ? e.time : "", dur: timed ? evDur(e) : null, allDay: !timed, place: e.place, repeat: e.repeat, nFases: (e.fases || []).length, nHechas: (e.fases || []).filter((f) => f.done).length });
       }
       for (const f of Array.isArray(e.fases) ? e.fases : []) {
@@ -385,7 +388,7 @@ function demoData() {
       calStatus: { cdemo: { ok: true, at: now - 6 * 60000, n: 2 } }, notionStatus: { ok: true, at: now - 9 * 60000, traidos: 1 } },
     events: [
       { id: id(), title: "Daily con el equipo", date: ws, time: "09:00", dur: 15, repeat: "laborables", place: "Meet", link: "https://meet.google.com/", remind: ["15m"], hechos: [t] },
-      { id: id(), title: "Junta semanal de compras", date: addDays(ws, 1), time: "11:00", dur: 60, repeat: "semanal", place: "Sala 2" },
+      { id: id(), title: "Junta semanal de compras", date: addDays(ws, 1), time: "11:00", dur: 60, repeat: "semanal", place: "Sala 2", canceladas: [addDays(ws, 8)] },
       { id: id(), title: "Revisión de presupuesto", date: t, time: "12:30", dur: 60, place: "Sala de juntas 3", note: "Llevar el comparativo de cotizaciones.", remind: ["30m", "1d"], done: true },
       { id: id(), title: "Congreso de compras", date: d(4), endDate: d(8), allDay: true, place: "Monterrey", remind: ["1d"] },
       { id: id(), title: "Cierre de año", date: d(2), time: "10:00", dur: 120, remind: ["1d"], fasesN: 3, fases: [
@@ -517,16 +520,19 @@ const actAttrs = (x, iso) => (x.kind === "ev" || x.kind === "fase" ? `data-act="
 function itemRow(x, iso) {
   const t = todayISO(), nm = nowMin();
   const st = toMin(x.time), en = st != null ? st + (x.dur || 30) : null;
-  const past = iso === t && st != null && en <= nm && !x.done, now = iso === t && st != null && st <= nm && nm < en && !x.done;
+  const past = iso === t && st != null && en <= nm && !x.done && !x.cancel, now = iso === t && st != null && st <= nm && nm < en && !x.done && !x.cancel;
   const when = x.span ? `Del ${fShort(x.span.s)} al ${fShort(x.span.e)}` : x.allDay ? "Todo el día" : [fTime(x.time), x.dur ? fDur(x.dur) : ""].filter(Boolean).join(" · ");
-  const meta = [x.done ? "Listo" : "", x.kind === "fase" ? `Fase de ${x.parent}` : catLabel(x.cat), when, x.place, x.nFases ? `${x.nHechas}/${x.nFases} fases` : ""].filter(Boolean).join(" · ");
+  const meta = [x.cancel ? "Cancelada" : x.done ? "Listo" : "", x.kind === "fase" ? `Fase de ${x.parent}` : catLabel(x.cat), when, x.place, x.nFases ? `${x.nHechas}/${x.nFases} fases` : ""].filter(Boolean).join(" · ");
   const side = x.kind === "ext" ? esc(x.srcKind) : x.kind === "todo" ? "Pendiente" : x.kind === "cumple" ? I("gift") : x.kind === "fase" ? I("steps") : x.repeat && x.repeat !== "no" ? I("repeat") : "";
   const can = x.kind === "ev" || x.kind === "fase";
   const doneAct = x.kind === "ev" ? `data-act="ev-done" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.occ}"` : `data-act="fase-quick" data-src="${x.src}" data-id="${esc(x.id)}" data-fid="${esc(x.fid)}"`;
-  return `<div class="itw ${can ? "chk" : ""}"><button class="it ${past ? "past" : ""} ${now ? "now" : ""} ${x.done ? "done" : ""}" ${actAttrs(x, iso)} style="--c:${x.color}">
+  const cbHtml = !can ? "" : x.cancel
+    ? `<button class="cb no on" data-act="ev-cancel" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.occ}" aria-label="Quitar la cancelación" title="Cancelada (toca para quitar)">${I("x")}</button>`
+    : `<button class="cb ok ${x.done ? "on" : ""}" ${doneAct} aria-label="${x.done ? "Quitar el listo" : "Marcar como listo"}" title="${x.done ? "Listo (toca para quitar)" : "Marcar como listo"}">${I("check")}</button>`;
+  return `<div class="itw ${can ? "chk" : ""}"><button class="it ${past ? "past" : ""} ${now ? "now" : ""} ${x.done ? "done" : ""} ${x.cancel ? "cancel" : ""}" ${actAttrs(x, iso)} style="--c:${x.color}">
     <span class="t">${x.allDay ? "—" : esc(fTimeS(x.time))}</span>
     <span class="x"><b><i class="sq"></i><span>${esc(x.title)}</span></b><small>${esc(meta)}</small></span>
-    <span class="side">${side}</span></button>${can ? `<button class="cb ok ${x.done ? "on" : ""}" ${doneAct} aria-label="${x.done ? "Quitar el listo" : "Marcar como listo"}" title="${x.done ? "Listo (toca para quitar)" : "Marcar como listo"}">${I("check")}</button>` : ""}</div>`;
+    <span class="side">${side}</span></button>${cbHtml}</div>`;
 }
 function todoRow(t, { showCat = false } = {}) {
   const di = dueInfo(t.due, t.time), a = area(t.area);
@@ -561,7 +567,7 @@ function weekHtml(ws, t) {
   singles.forEach((list, c) => list.forEach(({ x, iso }) => { let lane = 0; while (used[c].has(lane)) lane++; used[c].add(lane); bars.push({ x, iso, c0: c, c1: c, lane }); }));
   const lanes = Math.max(1, ...bars.map((b) => b.lane + 1));
   const barHtml = (b) => {
-    const x = b.x, cls = ["bar", b.span ? "span" : "", b.cl ? "cl" : "", b.cr ? "cr" : "", x.done ? "done" : "", x.kind === "fase" ? "fase" : ""].filter(Boolean).join(" ");
+    const x = b.x, cls = ["bar", b.span ? "span" : "", b.cl ? "cl" : "", b.cr ? "cr" : "", x.done ? "done" : "", x.cancel ? "cancel" : "", x.kind === "fase" ? "fase" : ""].filter(Boolean).join(" ");
     const dr = x.kind === "ev" || x.kind === "fase" || x.kind === "todo" ? `data-drag="${x.kind}"${x.fid ? ` data-fid="${esc(x.fid)}"` : ""}` : `data-nodrag="${x.kind === "ext" ? esc(x.srcKind || "otro calendario") : x.kind}"`;
     return `<button class="${cls}" ${actAttrs(x, b.iso)} ${dr} style="grid-column:${b.c0 + 1} / ${b.c1 + 2};grid-row:${b.lane + 2};--c:${x.color}" title="${esc(x.title)}"><span>${x.done ? "✓ " : ""}${x.time && !b.span ? `<em>${esc(fTimeS(x.time))}</em> ` : ""}${esc(x.title)}</span></button>`;
   };
@@ -582,7 +588,7 @@ function viewCalendario() {
       <div class="cal-nav">${S.month !== t.slice(0, 7) ? `<button class="btn btn-sm" data-act="month" data-d="0">Hoy</button>` : ""}<button class="icon-btn" data-act="month" data-d="-1" aria-label="Mes anterior">${I("chevL")}</button><button class="icon-btn" data-act="month" data-d="1" aria-label="Mes siguiente">${I("chevR")}</button>
       <button class="btn btn-ink" data-act="fab">${I("plus")}Actividad</button></div></div>
     <div class="bar"><div class="cats">${catChips}</div><span class="sp"></span><div class="seg"><button data-act="calview" data-v="mes" aria-pressed="${S.calView === "mes"}">Mes</button><button data-act="calview" data-v="agenda" aria-pressed="${S.calView === "agenda"}">Agenda</button></div></div>
-    <div class="xtras"><span class="muted">También ver:</span>${extraChips}<span class="sp"></span><span class="legend"><i class="dot" style="background:${DONE_COLOR}"></i>Listo</span></div>
+    <div class="xtras"><span class="muted">También ver:</span>${extraChips}<span class="sp"></span><span class="legend"><i class="dot" style="background:${DONE_COLOR}"></i>Listo<i class="dot" style="background:${CANCEL_COLOR};margin-left:12px"></i>Cancelada</span></div>
     ${bdBar}`;
   if (S.calView === "agenda") {
     const start = S.month === t.slice(0, 7) ? t : `${S.month}-01`, days = [];
@@ -936,10 +942,14 @@ function openEventDetail(src, id, iso) {
   const rem = remK ? remK.map((k) => REMINDERS.find((r) => r.k === k)?.l || k).filter(Boolean) : null;
   const fases = (Array.isArray(e.fases) ? e.fases : []).slice().sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999));
   const hechas = fases.filter((f) => f.done).length;
-  const occ = isRepeat(e) ? iso || e.date : e.date, done = evDone(e, occ);
-  openSheet(`<div class="hd2"><h2>${esc(e.title)}</h2><button class="icon-btn" data-close aria-label="Cerrar">${I("x")}</button></div>
-    <p class="eyebrow" style="color:${catColor(cat)}">${esc(catLabel(cat))}${src === "pareja" ? " · Nuestros Planes" : ""}${done ? ` · <span style="color:${DONE_COLOR}">Listo</span>` : ""}</p>
-    <button class="btn btn-block ${done ? "btn-done" : ""}" data-act="ev-done" data-src="${src}" data-id="${esc(e.id)}" data-date="${occ}" style="margin-top:14px">${I("check")}${done ? (isRepeat(e) ? "Listo este día · toca para quitar" : "Listo · toca para quitar") : (isRepeat(e) ? "Marcar este día como listo" : "Marcar como listo")}</button>
+  const occ = isRepeat(e) ? iso || e.date : e.date, cancel = evCancel(e, occ), done = !cancel && evDone(e, occ), rp = isRepeat(e);
+  const stAttrs = `data-src="${src}" data-id="${esc(e.id)}" data-date="${occ}"`;
+  openSheet(`<div class="hd2"><h2 class="${cancel ? "tachado" : ""}">${esc(e.title)}</h2><button class="icon-btn" data-close aria-label="Cerrar">${I("x")}</button></div>
+    <p class="eyebrow" style="color:${catColor(cat)}">${esc(catLabel(cat))}${src === "pareja" ? " · Nuestros Planes" : ""}${cancel ? ` · <span style="color:${CANCEL_COLOR}">Cancelada${rp ? " este día" : ""}</span>` : done ? ` · <span style="color:${DONE_COLOR}">Listo</span>` : ""}</p>
+    <div class="st2">
+      <button class="btn ${done ? "btn-done" : ""}" data-act="ev-done" ${stAttrs}>${I("check")}${done ? "Listo · quitar" : rp ? "Listo este día" : "Marcar como listo"}</button>
+      <button class="btn ${cancel ? "btn-cancel" : ""}" data-act="ev-cancel" ${stAttrs}>${I("x")}${cancel ? "Cancelada · quitar" : "Se canceló"}</button>
+    </div>
     <div class="detail">
       <div class="dl">${I("clock")}<span>${esc(whenText(e, iso))}</span></div>
       ${e.repeat && e.repeat !== "no" ? `<div class="dl">${I("repeat")}<span>${esc(repText(e))}</span></div>` : ""}
@@ -976,11 +986,27 @@ function toggleEvDone(src, id, occ) {
   const e = findEv(src, id);
   if (!e) return;
   let patch, now;
-  if (isRepeat(e)) { const set = new Set(Array.isArray(e.hechos) ? e.hechos : []); now = !set.has(occ); now ? set.add(occ) : set.delete(occ); patch = { hechos: [...set].sort().slice(-300) }; }
-  else { now = !e.done; patch = { done: now, doneAt: now ? Date.now() : 0 }; }
+  if (isRepeat(e)) {
+    const set = new Set(Array.isArray(e.hechos) ? e.hechos : []); now = !set.has(occ); now ? set.add(occ) : set.delete(occ); patch = { hechos: [...set].sort().slice(-300) };
+    if (now && evCancel(e, occ)) patch.canceladas = e.canceladas.filter((x) => x !== occ);
+  } else { now = !e.done; patch = { done: now, doneAt: now ? Date.now() : 0 }; if (now && e.cancelada) Object.assign(patch, { cancelada: false, canceladaAt: 0 }); }
   Object.assign(e, patch);   // para que se vea al momento
   saveEv(src, id, patch);
   toast(now ? "¡Listo!" : "Lo regresé a pendiente");
+  if ($("#sheetBg")) openEventDetail(src, id, occ); else schedule();
+}
+// Se canceló (por ejemplo, una junta que ya no va): queda tachada y en rojo, y ya no avisa. En las que se repiten, solo ese día.
+function toggleEvCancel(src, id, occ) {
+  const e = findEv(src, id);
+  if (!e) return;
+  let patch, now;
+  if (isRepeat(e)) {
+    const set = new Set(Array.isArray(e.canceladas) ? e.canceladas : []); now = !set.has(occ); now ? set.add(occ) : set.delete(occ); patch = { canceladas: [...set].sort().slice(-300) };
+    if (now && evDone(e, occ)) patch.hechos = e.hechos.filter((x) => x !== occ);
+  } else { now = !e.cancelada; patch = { cancelada: now, canceladaAt: now ? Date.now() : 0 }; if (now && e.done) Object.assign(patch, { done: false, doneAt: 0 }); }
+  Object.assign(e, patch);
+  saveEv(src, id, patch);
+  toast(now ? (isRepeat(e) ? `Cancelada solo el ${fMed(occ)}; ya no te aviso` : "Cancelada: ya no te aviso") : "Ya no está cancelada");
   if ($("#sheetBg")) openEventDetail(src, id, occ); else schedule();
 }
 function openExtDetail(src, id) {
@@ -1223,6 +1249,7 @@ document.addEventListener("click", (ev) => {
     case "fase-done": toggleFase(d.src || "mio", d.id, d.fid); break;
     case "fase-quick": toggleFase(d.src || "mio", d.id, d.fid, { reopen: false }); break;
     case "ev-done": toggleEvDone(d.src || "mio", d.id, d.date); break;
+    case "ev-cancel": toggleEvCancel(d.src || "mio", d.id, d.date); break;
     case "ext": openExtDetail(d.src, d.id); break;
     case "todo": openTodo(d.id); break;
     case "todo-done": toggleTodo(d.id); break;
@@ -1388,6 +1415,7 @@ function seriesShift(src, e, dl) {
   if (src !== "pareja" && e.repeat === "semanal" && Array.isArray(e.dias) && e.dias.length) p.dias = e.dias.map((d) => (((Number(d) + dl) % 7) + 7) % 7).sort((a, b) => a - b);
   if (exOf(e).length) p.exdates = e.exdates.map(sh);
   if (Array.isArray(e.hechos) && e.hechos.length) p.hechos = e.hechos.map(sh);
+  if (Array.isArray(e.canceladas) && e.canceladas.length) p.canceladas = e.canceladas.map(sh);
   return p;
 }
 function openMoveChoice(src, id, occ, to, dl) {
@@ -1412,9 +1440,10 @@ function moveOne(src, id, occ, to) {
   const e = findEv(src, id);
   if (!e || !ISO.test(occ || "")) return;
   const oldEx = exOf(e).slice();
-  const { id: _id, notionId, createdAt, updatedAt, exdates, hechos, dias, done, doneAt, endDate, fases, fasesN, ...rest } = e;
+  const { id: _id, notionId, createdAt, updatedAt, exdates, hechos, canceladas, cancelada, canceladaAt, dias, done, doneAt, endDate, fases, fasesN, ...rest } = e;
   const copy = { ...rest, date: to, repeat: "no" };
   if (Array.isArray(hechos) && hechos.includes(occ)) Object.assign(copy, { done: true, doneAt: Date.now() });
+  if (Array.isArray(canceladas) && canceladas.includes(occ)) Object.assign(copy, { cancelada: true, canceladaAt: Date.now() });
   applyEv(src, id, { exdates: [...new Set([...oldEx, occ])].sort().slice(-300) });
   const nid = saveEv(src, null, copy);
   toast(`Moví solo el ${fMed(occ)} al ${fMed(to)}`, { undo: () => { applyEv(src, id, { exdates: oldEx }); if (nid) (src === "pareja" ? delPareja(nid) : del("eventos", nid)); } });

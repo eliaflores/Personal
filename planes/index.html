@@ -286,6 +286,10 @@ h1, h2, h3 { text-wrap: balance; }
 .tgrid .col.today { background-color: color-mix(in srgb, var(--alice) 35%, transparent); }
 .blk { position: absolute; border-radius: 10px; padding: 3px 6px; overflow: hidden; color: var(--dark); font-size: .72rem; line-height: 1.2; border: 1.5px solid var(--card); text-align: left; cursor: pointer; }
 .blk b { display: block; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Cancelado (desde Mi Agenda): tachado y en rojo */
+.ev.cxl, .adev.cxl, .blk.cxl b, .row.cxl .tx b { text-decoration: line-through; text-decoration-color: #D12F2F; text-decoration-thickness: 2px; }
+.ev.cxl, .adev.cxl, .blk.cxl { background: #FBE3E1 !important; color: #A51F1F !important; }
+.pill.cxl-pill { background: #D12F2F; color: #fff; }
 .blk span { display: block; opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk.wide { font-size: .88rem; padding: 6px 10px; border-radius: 14px; }
 .adev { display: block; font-size: .66rem; font-weight: 700; padding: 2px 6px; border-radius: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dark); border: none; text-align: left; width: 100%; }
@@ -678,6 +682,8 @@ function occursOn(e, iso) {
   if (rep === "anual") return D === d && M === m;
   return false;
 }
+// ¿Se canceló ese día? (se marca desde Mi Agenda: tachado y en rojo)
+const cxlOn = (e, iso) => ((e.repeat || "no") !== "no" ? Array.isArray(e.canceladas) && e.canceladas.includes(iso) : !!e.cancelada);
 // Siguiente fecha en que pasa el evento, a partir de "from" (incluido). Los de varios días cuentan mientras duran.
 // Se salta las fechas que se quitaron de la serie (exdates, desde Mi Agenda).
 function nextOcc(e, from) {
@@ -878,11 +884,11 @@ function heroCard() {
   </button>`;
 }
 function evRow(e, occ, showCount = true) {
-  const d = parse(occ), c = countdown(e, occ);
-  return `<button class="row" data-go="#evento/${esc(e.id)}">
+  const d = parse(occ), c = countdown(e, occ), cx = cxlOn(e, occ);
+  return `<button class="row ${cx ? "cxl" : ""}" data-go="#evento/${esc(e.id)}">
     <span class="date-badge" style="${tstyle(e.type)}"><small>${MES3[d.getMonth()]}</small><b>${d.getDate()}</b></span>
     <span class="tx"><b>${esc(e.title)}</b><span>${esc(e.allDay || !e.time ? (evEnd(e) > e.date ? "Hasta el " + fMed(evEnd(e)) : "Todo el día") : fTime(e.time) + (e.endTime ? " – " + fTime(e.endTime) : ""))}${e.place ? " · " + esc(e.place) : ""}</span></span>
-    ${showCount ? `<span class="pill ${c.now ? "now" : ""}">${esc(c.pill)}</span>` : ""}
+    ${cx ? `<span class="pill cxl-pill">Cancelado</span>` : showCount ? `<span class="pill ${c.now ? "now" : ""}">${esc(c.pill)}</span>` : ""}
   </button>`;
 }
 function duelCard(link = true) {
@@ -1112,7 +1118,7 @@ function monthView(d) {
     const evs = evsOn(iso);
     cells += `<button class="day ${dd.getMonth() !== mo ? "out" : ""} ${iso === t ? "today" : ""} ${iso === d && d !== t ? "sel" : ""}" data-go="#cal/dia/${iso}" aria-label="${esc(fLong(iso))}${evs.length ? ", " + plural(evs.length, "evento", "eventos") : ""}">
       <span class="n">${dd.getDate()}</span>
-      ${evs.slice(0, 3).map(e => `<span class="ev" style="${tstyle(e.type)}">${esc(e.title)}</span>`).join("")}
+      ${evs.slice(0, 3).map(e => `<span class="ev ${cxlOn(e, iso) ? "cxl" : ""}" style="${tstyle(e.type)}">${esc(e.title)}</span>`).join("")}
       ${evs.length > 3 ? `<span class="more">+${evs.length - 3}</span>` : ""}
     </button>`;
   }
@@ -1143,7 +1149,7 @@ function timeGrid(days, wide) {
   const t = todayISO(), cols = `40px repeat(${days.length}, minmax(0, 1fr))`;
   const head = days.length > 1 ? `<div class="tgrid-head" style="grid-template-columns:${cols}"><span></span>${days.map(d => { const x = parse(d); return `<button class="h ${d === t ? "today" : ""}" data-go="#cal/dia/${d}"><small>${DIAS3[x.getDay()]}</small><b>${x.getDate()}</b></button>`; }).join("")}</div>` : "";
   const alls = days.map(d => evsOn(d).filter(e => !isTimed(e)));
-  const allRow = alls.some(a => a.length) ? `<div class="allday" style="grid-template-columns:${cols}"><span class="lab">todo<br>el día</span>${alls.map(a => `<div class="cell">${a.map(e => `<button class="adev" style="${tstyle(e.type)}" data-go="#evento/${esc(e.id)}">${esc(e.title)}</button>`).join("")}</div>`).join("")}</div>` : "";
+  const allRow = alls.some(a => a.length) ? `<div class="allday" style="grid-template-columns:${cols}"><span class="lab">todo<br>el día</span>${alls.map((a, k) => `<div class="cell">${a.map(e => `<button class="adev ${cxlOn(e, days[k]) ? "cxl" : ""}" style="${tstyle(e.type)}" data-go="#evento/${esc(e.id)}">${esc(e.title)}</button>`).join("")}</div>`).join("")}</div>` : "";
   // Horas que se muestran: de 7 am a medianoche, o más si hay algo antes. Todo cabe en la pantalla.
   const laid = days.map(d => layoutDay(evsOn(d).filter(isTimed)));
   const all = laid.flat();
@@ -1155,7 +1161,7 @@ function timeGrid(days, wide) {
   const colHtml = days.map((d, k) => {
     const blocks = laid[k].map(it => {
       const w = 100 / it.cols;
-      return `<button class="blk ${wide ? "wide" : ""}" data-go="#evento/${esc(it.e.id)}" style="top:${pct(it.s)};height:calc(${((it.en - it.s) / span * 100).toFixed(3)}% - 2px);left:calc(${it.col * w}% + 2px);width:calc(${w}% - 4px);${tstyle(it.e.type)}"><b>${esc(it.e.title)}</b><span>${esc(fTime(it.e.time))}${wide && it.e.endTime ? " – " + esc(fTime(it.e.endTime)) : ""}${wide && it.e.place ? " · " + esc(it.e.place) : ""}</span></button>`;
+      return `<button class="blk ${wide ? "wide" : ""} ${cxlOn(it.e, d) ? "cxl" : ""}" data-go="#evento/${esc(it.e.id)}" style="top:${pct(it.s)};height:calc(${((it.en - it.s) / span * 100).toFixed(3)}% - 2px);left:calc(${it.col * w}% + 2px);width:calc(${w}% - 4px);${tstyle(it.e.type)}"><b>${esc(it.e.title)}</b><span>${esc(fTime(it.e.time))}${wide && it.e.endTime ? " – " + esc(fTime(it.e.endTime)) : ""}${wide && it.e.place ? " · " + esc(it.e.place) : ""}</span></button>`;
     }).join("");
     return `<div class="col ${d === t ? "today" : ""}" data-d="${d}">${blocks}${d === t && nowM >= h0 * 60 ? `<div class="nowline" style="top:${pct(nowM)}"></div>` : ""}</div>`;
   }).join("");

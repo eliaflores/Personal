@@ -259,6 +259,21 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(L.evDoneOn({ done: true }, "2026-12-08") && !L.evDoneOn({ done: false }, "2026-12-08"), "actividad lista");
   ok(L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-08") && !L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-15"), "en las que se repiten, lista solo ese día");
 
+  /* ---------- Actividades canceladas ---------- */
+  ok(L.evCancelOn({ cancelada: true }, "2026-12-08") && !L.evCancelOn({}, "2026-12-08"), "actividad cancelada");
+  ok(L.evCancelOn({ repeat: "semanal", canceladas: ["2026-12-17"] }, "2026-12-17") && !L.evCancelOn({ repeat: "semanal", canceladas: ["2026-12-17"] }, "2026-12-10"), "en las que se repiten, cancelada solo ese día");
+  ok(!L.phaseReminders({ title: "Junta", date: "2026-12-20", cancelada: true, remind: ["1d"], fases: [{ id: "f1", t: "Preparar", date: "2026-12-12" }] }, at("2026-12-11", "09:00"), { tz: TZ }).length
+    && L.phaseReminders({ title: "Junta", date: "2026-12-20", remind: ["1d"], fases: [{ id: "f1", t: "Preparar", date: "2026-12-12" }] }, at("2026-12-11", "09:00"), { tz: TZ }).length === 1, "si la actividad se canceló, sus fases no avisan");
+  const fC = ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [{ id: "c1", title: "Junta con proveedor", date: "2026-12-11", time: "10:00", cancelada: true }] });
+  ok(/SUMMARY:Cancelada · Junta con proveedor/.test(fC) && /STATUS:CANCELLED/.test(fC), "calendario para Apple: la cancelada sale como cancelada");
+  const serieC = { id: "c2", title: "Pilates", date: "2026-12-10", time: "08:00", repeat: "semanal", dias: [4, 6], canceladas: ["2026-12-17"] };
+  const fS = ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [serieC] });
+  ok(/RECURRENCE-ID;TZID=America\/Mexico_City:20261217T080000/.test(fS) && (fS.match(/UID:c2@mi-oficina/g) || []).length === 2, "en una serie, el día cancelado sale aparte");
+  eq(ICS.expand(ICS.parseICS(fS), { fromIso: "2026-12-01", toIso: "2026-12-20", tz: TZ }).map((x) => x.date), ["2026-12-10", "2026-12-12", "2026-12-19"], "ida y vuelta: sin el día cancelado");
+  const fA = ICS.buildICS({ tz: TZ, nowMs: Date.UTC(2026, 11, 1), events: [{ id: "c3", title: "Inventario", date: "2026-12-01", repeat: "mensual", canceladas: ["2027-01-01"] }] });
+  ok(/RECURRENCE-ID;VALUE=DATE:20270101/.test(fA), "serie de todo el día: el día cancelado sale aparte");
+  ok(L.dueReminders({ ...serieC, remind: ["30m"] }, at("2026-12-17", "07:35"), { tz: TZ }).length === 1 && L.evCancelOn(serieC, "2026-12-17"), "el aviso del día cancelado se detecta (y se salta al mandar)");
+
   console.log(f ? `${f} de ${n} pruebas fallaron` : `Las ${n} pruebas de Mi Agenda pasaron.`);
   process.exit(f ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });
