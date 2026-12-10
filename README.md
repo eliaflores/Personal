@@ -112,7 +112,7 @@ App aparte (carpeta [`oficina/`](oficina/), antes se llamaba Mi Oficina) con **u
 - **Fases:** cada actividad se puede **desglosar en fases**, cada una con su fecha, hora y duración. Salen en el calendario en su día (con línea punteada), avisan igual que su actividad y se van tachando; la actividad muestra cuántas lleva (“1 de 3”).
 - **Calendario de pareja:** los eventos de [Nuestros Planes](#nuestros-planes) salen en naranja. Lo que agendes aquí como pareja se guarda en ese calendario compartido (`planes/{espacio}/eventos`, con los mismos campos que usa esa app), así que también se ve en Nuestros Planes y le llega el aviso de “agendó algo”. Los avisos normales de esos eventos los sigue mandando Nuestros Planes; Mi Agenda solo agrega los de sus fases.
 - **Listo:** cada actividad (o fase) se puede marcar como lista y se pinta de **verde**; en las que se repiten se marca cada día por separado. Lo que ya quedó listo no manda avisos.
-- **Vistas:** mes (con el día elegido a un lado) y agenda de los próximos dos meses. En el mes **siempre se ve todo**: cada semana crece según lo que tenga, y lo que dura varios días es una sola barra que cruza esos días. En el cel salen cuadritos con el nombre.
+- **Vistas:** mes (con el día elegido a un lado) y agenda de los próximos dos meses. En el mes **siempre se ve todo**: cada semana crece según lo que tenga, y lo que dura varios días es una sola barra que cruza esos días. En el cel salen cuadritos con el nombre. En la compu, las barras **se arrastran a otro día** (actividades, fases y pendientes; con *Deshacer*); si es de una serie, pregunta si mueves solo ese día o toda la serie. Lo que viene de Google, iCloud o Notion se cambia allá.
 - **Pendientes:** con filtro *Todos / Trabajo / Personal*, fecha, hora (te avisa 30 min antes), urgente, área y notas, agrupados en *Vencidos*, *Hoy*, *Próximos* y *Sin fecha*.
 - **Cumpleaños:** con barra del mes arriba del calendario, avisos un día antes y el mismo día, y *Pegar varios* para agregar muchos de una vez (`Mamá 8/12/1966`, `Ana - 21 de diciembre`).
 - **Minimalista:** blanco y negro (o tema oscuro) con títulos en Newsreader y texto en Libre Franklin; los colores solo marcan la categoría.
@@ -132,7 +132,7 @@ Lo hace el Action [`Mi Agenda - avisos, calendarios y Notion`](.github/workflows
 ### Configuración
 
 1. **Firestore Database → Rules**: pega todo el contenido de [`firestore.rules`](firestore.rules) (trae las reglas de `oficina`) y publica.
-2. Abre `https://eliaflores.github.io/Personal/oficina/` y entra con Google. Para tenerla como app en el cel: en Safari, Compartir → Agregar a inicio; en Chrome, menú → Instalar app.
+2. Abre `https://eliaflores.github.io/Personal/oficina/` y entra con Google. **En iPhone**, agrégala a inicio desde `https://personal-75acf.firebaseapp.com/oficina/` (Safari → Compartir → Agregar a inicio): es la misma app con los mismos datos, pero en la app de inicio del iPhone Google solo deja entrar desde la dirección de Firebase. Esa copia la publica el Action [`Publicar en Firebase Hosting`](.github/workflows/publicar.yml) cada vez que cambia `oficina/`. En Android: Chrome, menú → Instalar app.
 3. En cada dispositivo: *Ajustes → Avisos al cel → Activar* (en iPhone, desde la app agregada a inicio).
 4. **Notion** (opcional):
    1. En [notion.so/profile/integrations](https://www.notion.so/profile/integrations) crea una integración **interna** llamada “Mi Oficina” y copia su **Internal Integration Secret**.

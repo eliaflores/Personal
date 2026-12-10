@@ -7,6 +7,34 @@
 <meta name="description" content="Un calendario con tu trabajo, tu día a día y tus planes en pareja.">
 <meta name="theme-color" content="#FAFAF8">
 <script>
+  // Red de seguridad al abrir: si algo truena o se queda cargando, se ve qué pasó y un botón para reparar.
+  (function () {
+    // personal-75acf.web.app y .firebaseapp.com son la misma app, pero Google solo deja entrar en la segunda.
+    if (location.hostname === "personal-75acf.web.app") { location.replace("https://personal-75acf.firebaseapp.com" + location.pathname + location.search + location.hash); return; }
+    var errs = window.__agendaErr = [];
+    addEventListener("error", function (e) { errs.push((e.message || "Error") + (e.filename ? " (" + String(e.filename).split("/").pop().split("?")[0] + ":" + e.lineno + ")" : "")); });
+    addEventListener("unhandledrejection", function (e) { var r = e.reason; errs.push(String((r && (r.code || r.message)) || r)); });
+    try {   // Viene de "Reparar": borra la copia local de Firestore antes de que la app la abra.
+      if (localStorage.getItem("agenda.reparar")) { localStorage.removeItem("agenda.reparar"); indexedDB.deleteDatabase("firestore/oficina/personal-75acf/main"); }
+    } catch (e) {}
+    window.__agendaReparar = function () {
+      var jobs = [];
+      try { localStorage.setItem("agenda.reparar", "1"); } catch (e) {}
+      try { jobs.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope.indexOf("/oficina/") > 0; }).map(function (r) { return r.unregister(); })); })); } catch (e) {}
+      try { jobs.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf("agenda-") === 0; }).map(function (k) { return caches.delete(k); })); })); } catch (e) {}
+      Promise.all(jobs).catch(function () {}).then(function () { location.replace(location.pathname + "?r=" + Date.now() + location.hash); });
+    };
+    setTimeout(function () {
+      if (window.__agendaVivo) return;
+      var app = document.getElementById("app"); if (!app) return;
+      window.__agendaAtorada = true;
+      var det = errs.slice(-3).join(" · ").replace(/[<>&"]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" }[c]; });
+      app.innerHTML = '<div class="signin"><div class="err-card"><h2>No terminó de abrir</h2>' +
+        '<p>Puede ser el internet o una copia vieja guardada en este cel. Toca Reparar: no se borra nada de tu agenda.</p>' +
+        (det ? '<p class="err-det">' + det + '</p>' : '') +
+        '<div class="acts"><button class="btn btn-ink" onclick="__agendaReparar()">Reparar y abrir</button><a class="btn" href="./?demo">Ver la demo</a></div></div></div>';
+    }, 15000);
+  })();
   // Tema guardado en este dispositivo: "auto" (sigue al sistema), "claro" u "oscuro".
   (function () {
     var t = "auto";
@@ -15,9 +43,9 @@
     document.documentElement.setAttribute("data-theme", t);
   })();
 </script>
-<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=2">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=2">
-<link rel="manifest" href="manifest.json?v=2">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png?v=3">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=3">
+<link rel="manifest" href="manifest.json?v=3">
 <meta name="apple-mobile-web-app-title" content="Agenda">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -258,25 +286,30 @@ svg { width: 18px; height: 18px; flex: none; }
 .cell.sel { background: var(--sel); }
 .cell.sel:not(.today) .n { box-shadow: inset 0 0 0 1.5px var(--ink); }
 /* En el cel: cuadritos con el nombre (tocar el día abre su lista abajo) */
-.bar { position: relative; z-index: 1; border: 0; margin: 0 2px; padding: 0 3px; min-width: 0; overflow: hidden; pointer-events: none; text-align: left; border-radius: 3px;
+.wk .bar { position: relative; z-index: 1; border: 0; margin: 0 2px; padding: 0 3px; min-width: 0; overflow: hidden; pointer-events: none; text-align: left; border-radius: 3px;
   font: 500 9.5px/15px var(--f); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, var(--surface)); border-left: 2px solid var(--c); }
-.bar > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; }
-.bar em { display: none; }
-.bar.span { background: var(--c); color: #fff; border-left: 0; font-weight: 600; }
-.bar.cl { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
-.bar.cr { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
-.bar.fase { background: transparent; border-left-style: dotted; }
-.bar.done:not(.span) { color: color-mix(in srgb, var(--c) 75%, var(--ink)); }
+.wk .bar > span { display: block; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+.wk .bar em { display: none; }
+.wk .bar.span { background: var(--c); color: #fff; border-left: 0; font-weight: 600; }
+.wk .bar.cl { margin-left: 0; border-top-left-radius: 0; border-bottom-left-radius: 0; }
+.wk .bar.cr { margin-right: 0; border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.wk .bar.fase { background: transparent; border-left-style: dotted; }
+.wk .bar.done:not(.span) { color: color-mix(in srgb, var(--c) 75%, var(--ink)); }
 @media (min-width: 760px) {
   .wk { --nh: 32px; --lh: 19px; --pb: 10px; row-gap: 3px; min-height: 122px; }
   .cell { padding: 5px; }
   .cell .n { width: 24px; height: 24px; }
-  .bar { pointer-events: auto; cursor: pointer; margin: 0 4px; padding: 0 6px; font: 400 11.5px/19px var(--f); background: color-mix(in srgb, var(--c) 15%, var(--surface)); border-left-width: 3px; border-radius: 4px; }
-  .bar > span { text-overflow: ellipsis; }
-  .bar em { display: inline; font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
-  .bar.span { background: var(--c); font-weight: 600; }
-  .bar.span.cl { padding-left: 8px; }
-  .bar.fase { background: transparent; }
+  .wk .bar { pointer-events: auto; cursor: pointer; margin: 0 4px; padding: 0 6px; font: 400 11.5px/19px var(--f); background: color-mix(in srgb, var(--c) 15%, var(--surface)); border-left-width: 3px; border-radius: 4px; }
+  .wk .bar > span { text-overflow: ellipsis; }
+  .wk .bar em { display: inline; font-style: normal; font-weight: 600; color: color-mix(in srgb, var(--c) 70%, var(--ink)); }
+  .wk .bar.span { background: var(--c); font-weight: 600; }
+  .wk .bar.span.cl { padding-left: 8px; }
+  .wk .bar.fase { background: transparent; }
+}
+@media (min-width: 760px) and (pointer: fine) {
+  .wk .bar[data-drag] { cursor: grab; }
+  .wk .bar.dragging { opacity: .25; }
+  .cal .cell.drop { background: color-mix(in srgb, var(--accent) 7%, transparent); box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent); }
 }
 .day { min-width: 0; }
 .day .h2 { font-size: 22px; }
@@ -364,6 +397,10 @@ textarea.input.big { font-size: 18px; min-height: 92px; }
 /* Avisos cortos */
 .toast { position: fixed; left: 50%; bottom: calc(var(--nav-h) + 22px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 70; background: var(--ink); color: var(--bg); padding: 11px 16px; border-radius: 10px; font-weight: 600; font-size: 14px; max-width: calc(100% - 32px); animation: up .18s ease; }
 @media (min-width: 860px) { .toast { bottom: 32px; } }
+.toast { display: flex; align-items: center; gap: 14px; }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 90; pointer-events: none; box-sizing: border-box; padding: 0 8px; font: 600 11.5px/22px var(--f); color: #fff; background: var(--c); border-radius: 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 10px 24px rgba(0,0,0,.22); }
+body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select: none; -webkit-user-select: none; }
+.toast-btn { background: none; border: 0; padding: 2px 0; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
 
 /* Entrar y pantallas de carga */
 .signin { min-height: 100dvh; display: grid; place-items: center; padding: 30px 22px; }
@@ -377,6 +414,13 @@ textarea.input.big { font-size: 18px; min-height: 92px; }
 .err-card { max-width: 440px; }
 .err-card h2 { font: 400 30px var(--f-title); margin: 0 0 10px; }
 .err-card p { color: var(--ink-2); margin: 0; }
+.err-card p + p { margin-top: 10px; }
+.err-card .err-det { font-size: 12.5px; color: var(--muted); word-break: break-word; }
+.mover { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 0 0 18px; font-size: 15px; color: var(--ink-2); }
+.mover b { color: var(--ink); }
+.mover ol { margin: 10px 0 12px; padding-left: 20px; }
+.mover li { border: 0 !important; padding: 2px 0 !important; }
+.mover .url { display: block; font: 500 15px/1.3 var(--f-text); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px; margin: 8px 0 10px; user-select: all; -webkit-user-select: all; word-break: break-all; }
 .demo-note { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px 10px 16px; margin: 0 0 26px; font-size: 14px; color: var(--ink-2); }
 .demo-note span { flex: 1; min-width: 200px; }
 </style>
@@ -385,6 +429,6 @@ textarea.input.big { font-size: 18px; min-height: 92px; }
 <div id="app"><div class="loading">Abriendo tu agenda…</div></div>
 <div id="sheetRoot"></div>
 <div id="toastRoot"></div>
-<script type="module" src="app.js?v=8"></script>
+<script type="module" src="app.js?v=10"></script>
 </body>
 </html>
