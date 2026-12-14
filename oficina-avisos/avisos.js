@@ -63,7 +63,7 @@ const calError = (e) => e.friendly
 const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
 
 (async () => {
-  const S = { personas: 0, cal: 0, calErr: 0, notion: 0, notionErr: 0, apple: 0, avisos: 0, resumenes: 0 };
+  const S = { personas: 0, cal: 0, calErr: 0, notion: 0, notionErr: 0, apple: 0, avisos: 0, resumenes: 0, pruebas: 0 };
   for (const p of (await db.collection("oficina").get()).docs) {
     const uid = p.id, prof = p.data() || {};
     const tz = L.validTz(prof.tz) || L.DEFAULT_TZ;
@@ -254,8 +254,21 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
       }
     }
 
+    // 5. Estado del robot (la app lo enseña en Ajustes) y el aviso de prueba que se pide desde la app
+    try {
+      const estRef = p.ref.collection("estado").doc("avisos");
+      const est = (await estRef.get()).data() || {};
+      const out = { at: now, cels: tokens.length };
+      if (L.pruebaPendiente(est, now)) {
+        const ok = tokens.length ? await send(tokens, L.pruebaMessage(), "#ajustes", "prueba") : 0;
+        Object.assign(out, { pruebaEnviada: now, pruebaOk: ok });
+        S.pruebas++;
+      }
+      await estRef.set(out, { merge: true });
+    } catch (e) { console.log("Estado:", e.message); }
+
     if (Object.keys(upd).length) await p.ref.update(upd);
   }
-  console.log(`${S.personas} personas · calendarios: ${S.cal} leídos, ${S.calErr} con error · Notion: ${S.notion} ok, ${S.notionErr} con error · Apple: ${S.apple} actualizados · ${S.avisos} avisos y ${S.resumenes} resúmenes enviados.`);
+  console.log(`${S.personas} personas · calendarios: ${S.cal} leídos, ${S.calErr} con error · Notion: ${S.notion} ok, ${S.notionErr} con error · Apple: ${S.apple} actualizados · ${S.avisos} avisos, ${S.resumenes} resúmenes y ${S.pruebas} pruebas enviados.`);
   process.exit(0);
 })().catch((e) => { console.error("Error:", e.message); process.exit(1); });

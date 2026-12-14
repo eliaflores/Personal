@@ -241,6 +241,15 @@ function phaseReminders(e, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 
 }
 module.exports.phaseReminders = phaseReminders;
 
+// Aviso de prueba: la app guarda cuándo se pidió (pruebaPedida) y el robot lo manda una sola vez, si se pidió hace menos de un día.
+const pruebaPendiente = (est, nowMs) => {
+  const e = est || {}, pedida = Number(e.pruebaPedida) || 0;
+  return pedida > (Number(e.pruebaEnviada) || 0) && nowMs - pedida < 86400000;
+};
+const pruebaMessage = () => ({ title: "Prueba de Mi Agenda", body: "Si ves esto, los avisos sí te llegan aquí." });
+module.exports.pruebaPendiente = pruebaPendiente;
+module.exports.pruebaMessage = pruebaMessage;
+
 // ¿La actividad ya quedó lista ese día? (en las que se repiten se marca cada día: hechos)
 // Las que son "solo para saber" (info) nunca cuentan como listas: siempre avisan y salen en el resumen.
 const evDoneOn = (e, occ) => (!e || e.info ? false : (e.repeat || "no") !== "no" ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!e.done);
