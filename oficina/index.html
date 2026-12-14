@@ -218,6 +218,14 @@ svg { width: 18px; height: 18px; flex: none; }
 .st2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
 .st2 .btn { min-width: 0; white-space: nowrap; }
 h2.tachado { text-decoration: line-through; text-decoration-color: #D12F2F; text-decoration-thickness: 2px; }
+/* Solo para saber: sin palomita (un ojito en su lugar) */
+.cb-info { justify-self: end; width: 20px; height: 20px; display: grid; place-items: center; color: var(--faint); }
+.cb-info svg { width: 16px; height: 16px; }
+.st2.st1 { grid-template-columns: 1fr; }
+.info-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; font-size: 13.5px; color: var(--muted); }
+.info-line svg { width: 16px; height: 16px; flex: none; }
+.mini-link { background: none; border: 0; padding: 0; font: inherit; font-size: 13.5px; color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mini-link:hover { color: var(--ink); }
 .it.cancel .x b span { text-decoration: line-through; text-decoration-thickness: 1.5px; color: #D12F2F; }
 .legend { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); }
 .xtras .sp { flex: 1; }
@@ -440,6 +448,6 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; user-select:
 <div id="app"><div class="loading">Abriendo tu agenda…</div></div>
 <div id="sheetRoot"></div>
 <div id="toastRoot"></div>
-<script type="module" src="app.js?v=11"></script>
+<script type="module" src="app.js?v=12"></script>
 </body>
 </html>

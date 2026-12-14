@@ -38,6 +38,7 @@ const P = {
   pin: '<path d="M12 21s-7-6.2-7-12a7 7 0 0 1 14 0c0 5.8-7 12-7 12z"/><circle cx="12" cy="9" r="2.5"/>',
   video: '<rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/>',
+  eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>',
   out: '<path d="M10 5H5v14h5M14 8l4 4-4 4M18 12H9"/>',
@@ -225,8 +226,9 @@ function dayItems(iso, { cats = S.show, extras = S.extras } = {}) {
       if (occursOn(e, iso)) {
         const multi = !isRepeat(e) && e.endDate && e.endDate > e.date;
         const timed = !e.allDay && toMin(e.time) != null && !multi;
-        const occ = isRepeat(e) ? iso : e.date, cancel = evCancel(e, occ), done = !cancel && evDone(e, occ);
-        out.push({ kind: "ev", src, id: e.id, cat, occ, done, cancel, color: cancel ? CANCEL_COLOR : done ? DONE_COLOR : catColor(cat), span: multi ? { s: e.date, e: e.endDate } : null,
+        // info: "solo para saber" (sale en el calendario pero no es algo por hacer: no lleva palomita)
+        const occ = isRepeat(e) ? iso : e.date, cancel = evCancel(e, occ), info = !!e.info, done = !cancel && !info && evDone(e, occ);
+        out.push({ kind: "ev", src, id: e.id, cat, occ, done, cancel, info, color: cancel ? CANCEL_COLOR : done ? DONE_COLOR : catColor(cat), span: multi ? { s: e.date, e: e.endDate } : null,
           title: e.title || "Actividad", time: timed ? e.time : "", dur: timed ? evDur(e) : null, allDay: !timed, place: e.place, repeat: e.repeat, nFases: (e.fases || []).length, nHechas: (e.fases || []).filter((f) => f.done).length });
       }
       for (const f of Array.isArray(e.fases) ? e.fases : []) {
@@ -390,7 +392,7 @@ function demoData() {
       { id: id(), title: "Daily con el equipo", date: ws, time: "09:00", dur: 15, repeat: "laborables", place: "Meet", link: "https://meet.google.com/", remind: ["15m"], hechos: [t] },
       { id: id(), title: "Junta semanal de compras", date: addDays(ws, 1), time: "11:00", dur: 60, repeat: "semanal", place: "Sala 2", canceladas: [addDays(ws, 8)] },
       { id: id(), title: "Revisión de presupuesto", date: t, time: "12:30", dur: 60, place: "Sala de juntas 3", note: "Llevar el comparativo de cotizaciones.", remind: ["30m", "1d"], done: true },
-      { id: id(), title: "Congreso de compras", date: d(4), endDate: d(8), allDay: true, place: "Monterrey", remind: ["1d"] },
+      { id: id(), title: "Congreso de compras", date: d(4), endDate: d(8), allDay: true, place: "Monterrey", remind: ["1d"], info: true },
       { id: id(), title: "Cierre de año", date: d(2), time: "10:00", dur: 120, remind: ["1d"], fasesN: 3, fases: [
         { id: "f1", t: "Juntar facturas", date: d(3), time: "10:00", dur: 60 }, { id: "f2", t: "Conciliar cuentas", date: d(6), time: "11:00", dur: 120 }, { id: "f3", t: "Mandar reporte final", date: d(9), done: false }] },
       { id: id(), title: "Comida con dirección", date: d(4), time: "14:30", dur: 90, place: "La Fonda" },
@@ -524,9 +526,9 @@ function itemRow(x, iso) {
   const when = x.span ? `Del ${fShort(x.span.s)} al ${fShort(x.span.e)}` : x.allDay ? "Todo el día" : [fTime(x.time), x.dur ? fDur(x.dur) : ""].filter(Boolean).join(" · ");
   const meta = [x.cancel ? "Cancelada" : x.done ? "Listo" : "", x.kind === "fase" ? `Fase de ${x.parent}` : catLabel(x.cat), when, x.place, x.nFases ? `${x.nHechas}/${x.nFases} fases` : ""].filter(Boolean).join(" · ");
   const side = x.kind === "ext" ? esc(x.srcKind) : x.kind === "todo" ? "Pendiente" : x.kind === "cumple" ? I("gift") : x.kind === "fase" ? I("steps") : x.repeat && x.repeat !== "no" ? I("repeat") : "";
-  const can = x.kind === "ev" || x.kind === "fase";
+  const can = x.kind === "ev" || x.kind === "fase", soloVer = x.kind === "ev" && x.info && !x.cancel;
   const doneAct = x.kind === "ev" ? `data-act="ev-done" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.occ}"` : `data-act="fase-quick" data-src="${x.src}" data-id="${esc(x.id)}" data-fid="${esc(x.fid)}"`;
-  const cbHtml = !can ? "" : x.cancel
+  const cbHtml = !can ? "" : soloVer ? `<span class="cb-info" title="Solo para saber: no lleva palomita">${I("eye")}</span>` : x.cancel
     ? `<button class="cb no on" data-act="ev-cancel" data-src="${x.src}" data-id="${esc(x.id)}" data-date="${x.occ}" aria-label="Quitar la cancelación" title="Cancelada (toca para quitar)">${I("x")}</button>`
     : `<button class="cb ok ${x.done ? "on" : ""}" ${doneAct} aria-label="${x.done ? "Quitar el listo" : "Marcar como listo"}" title="${x.done ? "Listo (toca para quitar)" : "Marcar como listo"}">${I("check")}</button>`;
   return `<div class="itw ${can ? "chk" : ""}"><button class="it ${past ? "past" : ""} ${now ? "now" : ""} ${x.done ? "done" : ""} ${x.cancel ? "cancel" : ""}" ${actAttrs(x, iso)} style="--c:${x.color}">
@@ -826,6 +828,8 @@ function openEvent(id, pre = {}) {
     <div class="r2"><label class="field"><span class="fl">Lugar</span><input class="input" id="evP" maxlength="140" value="${esc(v.place || "")}"></label>
       <label class="field"><span class="fl">Link</span><input class="input" id="evL" maxlength="500" inputmode="url" value="${esc(v.link || "")}" placeholder="Meet, Zoom, Teams…"></label></div>
     <div class="field"><span class="fl">Avisarme</span><div class="chips">${REMINDERS.map((r) => `<button type="button" class="chip" data-rem data-v="${r.k}" aria-pressed="${rem.includes(r.k)}">${esc(r.l)}</button>`).join("")}</div></div>
+    <div class="field"><span class="fl">En tu lista</span><div class="chips"><button type="button" class="chip" data-info data-v="0" aria-pressed="${!v.info}">Por hacer (con palomita)</button><button type="button" class="chip" data-info data-v="1" aria-pressed="${!!v.info}">${I("eye")}Solo para saber</button></div>
+      <p class="preview" style="margin:6px 0 0">Lo que es solo para saber (alguien fuera de la oficina, un evento de la empresa…) sale en el calendario, pero no se tacha ni cuenta como pendiente.</p></div>
     <div class="field"><span class="fl">Se repite</span><div class="chips" id="repBox">${REPEATS.map((r) => `<button type="button" class="chip" data-rep data-v="${r.k}" aria-pressed="${(v.repeat || "no") === r.k}" ${r.k === "laborables" && cat0 === "pareja" ? 'style="display:none"' : ""}>${esc(r.l)}</button>`).join("")}</div></div>
     <div class="field" id="evDiasW" ${(v.repeat || "no") === "semanal" && cat0 !== "pareja" ? "" : 'style="display:none"'}><span class="fl">Qué días</span><div class="chips">${DIAS_ORDEN.map((n) => `<button type="button" class="chip" data-dia data-v="${n}" aria-pressed="${dias0.includes(n)}">${cap(DIAS3[n])}</button>`).join("")}</div></div>
     ${exs0.length ? `<div class="field" id="exW"><span class="fl">Fechas que quitaste de la serie</span><div class="chips">${exs0.map((d) => `<button type="button" class="chip" data-ex data-v="${d}" title="Regresar esta fecha">${esc(cap(fMed(d)))} ${I("x")}</button>`).join("")}</div><p class="preview" style="margin:6px 0 0">Toca una para regresarla a la serie.</p></div>` : ""}
@@ -843,6 +847,7 @@ function openEvent(id, pre = {}) {
       if (k === "pareja" && lab.getAttribute("aria-pressed") === "true") { lab.setAttribute("aria-pressed", "false"); $('[data-rep][data-v="semanal"]', root).setAttribute("aria-pressed", "true"); }
     } });
     wireChips(root, "[data-rem]", { multi: true });
+    wireChips(root, "[data-info]");
     // "Cada semana": elegir en qué días (en pareja, el mismo día de la semana, como en Nuestros Planes)
     const showDias = () => { $("#evDiasW", root).style.display = pressed(root, "[data-rep]")[0] === "semanal" && pressed(root, "[data-cat]")[0] !== "pareja" ? "" : "none"; };
     let diasTocados = Array.isArray(v.dias) && v.dias.length > 0;
@@ -877,7 +882,7 @@ function openEvent(id, pre = {}) {
       if (repeat === "semanal" && cat !== "pareja") { const ds = pressed(root, "[data-dia]").map(Number).sort((a, b) => a - b); if (ds.length && !(ds.length === 1 && ds[0] === dow(date))) dias = ds; }
       const exdates = repeat !== "no" ? $$("[data-ex]", root).map((b) => b.dataset.v) : [];
       const rec = { title, date, allDay: allDay || !time, time, endTime, dur, endDate: ed && ed > date ? ed : null, place: $("#evP", root).value.trim(), link: link ? safeUrl(link) : "",
-        note: $("#evN", root).value.trim(), remind: pressed(root, "[data-rem]"), repeat, fases, fasesN: fases.length, exdates };
+        note: $("#evN", root).value.trim(), remind: pressed(root, "[data-rem]"), repeat, fases, fasesN: fases.length, exdates, info: pressed(root, "[data-info]")[0] === "1" };
       if (cat !== "pareja") rec.dias = dias;
       const origCat = e ? evCat(src0, e) : null;
       if (cat === "pareja") {
@@ -942,14 +947,16 @@ function openEventDetail(src, id, iso) {
   const rem = remK ? remK.map((k) => REMINDERS.find((r) => r.k === k)?.l || k).filter(Boolean) : null;
   const fases = (Array.isArray(e.fases) ? e.fases : []).slice().sort((a, b) => String(a.date || "9999").localeCompare(String(b.date || "9999")) || (toMin(a.time) ?? 9999) - (toMin(b.time) ?? 9999));
   const hechas = fases.filter((f) => f.done).length;
-  const occ = isRepeat(e) ? iso || e.date : e.date, cancel = evCancel(e, occ), done = !cancel && evDone(e, occ), rp = isRepeat(e);
+  const occ = isRepeat(e) ? iso || e.date : e.date, info = !!e.info, cancel = evCancel(e, occ), done = !cancel && !info && evDone(e, occ), rp = isRepeat(e);
   const stAttrs = `data-src="${src}" data-id="${esc(e.id)}" data-date="${occ}"`;
   openSheet(`<div class="hd2"><h2 class="${cancel ? "tachado" : ""}">${esc(e.title)}</h2><button class="icon-btn" data-close aria-label="Cerrar">${I("x")}</button></div>
     <p class="eyebrow" style="color:${catColor(cat)}">${esc(catLabel(cat))}${src === "pareja" ? " · Nuestros Planes" : ""}${cancel ? ` · <span style="color:${CANCEL_COLOR}">Cancelada${rp ? " este día" : ""}</span>` : done ? ` · <span style="color:${DONE_COLOR}">Listo</span>` : ""}</p>
-    <div class="st2">
-      <button class="btn ${done ? "btn-done" : ""}" data-act="ev-done" ${stAttrs}>${I("check")}${done ? "Listo · quitar" : rp ? "Listo este día" : "Marcar como listo"}</button>
+    <div class="st2 ${info ? "st1" : ""}">
+      ${info ? "" : `<button class="btn ${done ? "btn-done" : ""}" data-act="ev-done" ${stAttrs}>${I("check")}${done ? "Listo · quitar" : rp ? "Listo este día" : "Marcar como listo"}</button>`}
       <button class="btn ${cancel ? "btn-cancel" : ""}" data-act="ev-cancel" ${stAttrs}>${I("x")}${cancel ? "Cancelada · quitar" : "Se canceló"}</button>
     </div>
+    <p class="info-line">${info ? `${I("eye")}<span>Solo para saber: sale en el calendario, sin palomita.</span> <button class="mini-link" data-act="ev-info" ${stAttrs}>Ponerle palomita</button>`
+      : `<button class="mini-link" data-act="ev-info" ${stAttrs}>Es solo para saber (quitarle la palomita)</button>`}</p>
     <div class="detail">
       <div class="dl">${I("clock")}<span>${esc(whenText(e, iso))}</span></div>
       ${e.repeat && e.repeat !== "no" ? `<div class="dl">${I("repeat")}<span>${esc(repText(e))}</span></div>` : ""}
@@ -993,6 +1000,16 @@ function toggleEvDone(src, id, occ) {
   Object.assign(e, patch);   // para que se vea al momento
   saveEv(src, id, patch);
   toast(now ? "¡Listo!" : "Lo regresé a pendiente");
+  if ($("#sheetBg")) openEventDetail(src, id, occ); else schedule();
+}
+// Solo para saber: sale en el calendario pero no es algo por hacer (sin palomita). Aplica a toda la serie.
+function toggleEvInfo(src, id, occ) {
+  const e = findEv(src, id);
+  if (!e) return;
+  const patch = { info: !e.info };
+  Object.assign(e, patch);
+  saveEv(src, id, patch);
+  toast(patch.info ? "Listo: sale en el calendario, sin palomita" : "Ahora sí lleva palomita");
   if ($("#sheetBg")) openEventDetail(src, id, occ); else schedule();
 }
 // Se canceló (por ejemplo, una junta que ya no va): queda tachada y en rojo, y ya no avisa. En las que se repiten, solo ese día.
@@ -1250,6 +1267,7 @@ document.addEventListener("click", (ev) => {
     case "fase-quick": toggleFase(d.src || "mio", d.id, d.fid, { reopen: false }); break;
     case "ev-done": toggleEvDone(d.src || "mio", d.id, d.date); break;
     case "ev-cancel": toggleEvCancel(d.src || "mio", d.id, d.date); break;
+    case "ev-info": toggleEvInfo(d.src || "mio", d.id, d.date); break;
     case "ext": openExtDetail(d.src, d.id); break;
     case "todo": openTodo(d.id); break;
     case "todo-done": toggleTodo(d.id); break;
