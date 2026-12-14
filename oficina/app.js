@@ -361,6 +361,9 @@ function listen() {
   sub("pendientes", (v) => (S.todos = v));
   sub("cumples", (v) => (S.cumples = v));
   unsubs.push(F.onSnapshot(colRef("externos"), (q) => { S.ext = Object.fromEntries(q.docs.map((d) => [d.id, d.data()])); schedule(); }, () => {}));
+  // Avisos: dónde están activados y cuándo revisó el robot por última vez (se ve en Ajustes).
+  unsubs.push(F.onSnapshot(colRef("avisos"), (q) => { S.pushDevs = q.docs.map((d) => ({ id: d.id, ...d.data() })); schedule(); }, () => {}));
+  unsubs.push(F.onSnapshot(docRef("estado", "avisos"), (d) => { S.robot = d.exists() ? d.data() : {}; schedule(); }, () => {}));
   // Calendario de pareja: el espacio de Nuestros Planes donde estás.
   F.getDocs(F.query(F.collection(db, "planes"), F.where("members", "array-contains", me()), F.limit(1))).then((q) => {
     if (q.empty) { S.parejaState = "sin"; schedule(); return; }
@@ -706,6 +709,7 @@ function viewAjustes() {
       <h2>Avisos al cel</h2>
       <p>Te llegan aunque la app esté cerrada. Cada fase avisa igual que su actividad. Pueden llegar unos minutos tarde.</p>
       <div class="set-row"><div class="sx"><b>En este dispositivo</b><span>${esc(pushStateText())}</span></div><button class="btn btn-sm btn-ink" data-act="push">${typeof Notification !== "undefined" && Notification.permission === "granted" && localStore("oficina.push") ? "Probar" : "Activar"}</button></div>
+      ${pushDiagRows()}
       <div class="set-row"><div class="sx"><b>Resumen del día</b><span>Actividades, pendientes y cumpleaños de hoy.</span></div>${sw("av-resumen", av.resumen, "Resumen del día")}</div>
       ${av.resumen ? `<div class="set-row"><div class="sx"><b>Hora y días</b><div class="chips" style="margin-top:8px">${[1, 2, 3, 4, 5, 6, 0].map((dd) => `<button class="chip" data-act="av-dia" data-v="${dd}" aria-pressed="${av.dias.includes(dd)}" aria-label="${DIAS[dd]}" style="width:34px;justify-content:center;padding:8px 0">${DIAS1[dd]}</button>`).join("")}</div></div>
         <input class="input" type="time" data-change="av-hora" value="${esc(av.hora)}" style="width:130px" aria-label="Hora del resumen"></div>` : ""}
@@ -1212,6 +1216,32 @@ function openArea(k, space) {
 }
 
 /* ---------- Avisos (push) ---------- */
+function devName(t) {
+  const ua = t.device || "";
+  const os = /iPhone/.test(ua) ? "iPhone" : /iPad/.test(ua) ? "iPad" : /Android/.test(ua) ? "Android" : /Macintosh/.test(ua) ? "Mac" : /Windows/.test(ua) ? "Windows" : "Otro";
+  const br = /Edg\//.test(ua) ? "Edge" : /CriOS|Chrome\//.test(ua) ? "Chrome" : /Firefox|FxiOS/.test(ua) ? "Firefox" : /Safari/.test(ua) ? "Safari" : "";
+  return os === "iPhone" || os === "iPad" ? os + (t.host && /github\.io$/.test(t.host) ? " (dirección vieja)" : "") : os + (br ? " · " + br : "");
+}
+// Lo que se ve en Ajustes → Avisos: dónde están activados, cuándo revisó el robot y cómo le fue a la prueba.
+function pushDiagRows() {
+  if (S.demo || !S.user) return "";
+  const devs = (S.pushDevs || []).slice().sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0)), mine = localStore("oficina.push");
+  const devTxt = !S.pushDevs ? "<span>Buscando…</span>" : !devs.length
+    ? `<span class="st-err">En ninguno todavía. En tu cel abre la app desde el ícono de la pantalla de inicio y toca Activar.</span>`
+    : `<span>${devs.map((d) => esc(devName(d)) + (d.token && d.token === mine ? " · este" : "") + (d.createdAt ? " · desde el " + esc(fMed(isoOf(new Date(d.createdAt)))) : "")).join("<br>")}</span>`;
+  const rb = S.robot, at = rb && rb.at;
+  const robotTxt = !rb ? "<span>Buscando…</span>" : !at ? "<span>Todavía no revisa con la versión nueva. Espera unos minutos.</span>"
+    : Date.now() - at <= 25 * 60000 ? `<span class="st-ok">Revisó ${esc(ago(at))}. Va bien.</span>`
+      : `<span class="st-err">Revisó ${esc(ago(at))}. Va muy lento y por eso no te llegan los avisos: falta conectar el reloj (cron-job.org).</span>`;
+  const ped = (rb && rb.pruebaPedida) || 0, env = (rb && rb.pruebaEnviada) || 0;
+  const pruebaTxt = !ped || Date.now() - ped > 86400000 ? ""
+    : ped > env ? `<span>Pedida ${esc(ago(ped))}. Te llega en la siguiente revisión del robot.</span>`
+      : rb.pruebaOk ? `<span class="st-ok">Mandada ${esc(ago(env))} a ${rb.pruebaOk} de ${plural(rb.cels || rb.pruebaOk, "dispositivo", "dispositivos")}.</span><span>Si no te salió en el cel, revisa en el iPhone: Configuración → Notificaciones → Mi Agenda → Permitir.</span>`
+        : `<span class="st-err">No se pudo mandar a ningún dispositivo. En tu cel vuelve a tocar Activar.</span>`;
+  return `<div class="set-row"><div class="sx"><b>Dónde te llegan</b>${devTxt}</div></div>
+      <div class="set-row"><div class="sx"><b>Robot de avisos</b>${robotTxt}</div></div>
+      ${pruebaTxt ? `<div class="set-row"><div class="sx"><b>Aviso de prueba</b>${pruebaTxt}</div></div>` : ""}`;
+}
 function pushStateText() {
   if (S.demo) return "En la demo no se mandan avisos. Entra con Google para activarlos.";
   if (!("Notification" in window) || !("serviceWorker" in navigator)) return IS_IOS ? `En iPhone: primero agrega la app a tu pantalla de inicio${ON_GH ? ` desde ${FB_APP_SHORT}` : ""} y ábrela desde ahí.` : "Este navegador no permite avisos.";
@@ -1231,10 +1261,13 @@ async function enablePush() {
     const had = localStore("oficina.push") || "";
     const token = await M.getToken(M.getMessaging(fb.app), { vapidKey: VAPID_KEY, serviceWorkerRegistration: reg });
     if (!token) { toast("No se pudo registrar este dispositivo"); return; }
-    await fb.F.setDoc(docRef("avisos", "t-" + hashStr(token).toString(36)), { token, device: (navigator.userAgent || "").slice(0, 140), createdAt: Date.now() });
+    const tRef = docRef("avisos", "t-" + hashStr(token).toString(36)), info = { token, device: (navigator.userAgent || "").slice(0, 140), host: location.host, app: isStandalone() };
+    if (had === token) await fb.F.setDoc(tRef, info, { merge: true });
+    else await fb.F.setDoc(tRef, { ...info, createdAt: Date.now() });
     localStore("oficina.push", token);
-    if (had === token) { await reg.showNotification("En 30 min: Junta de compras", { body: "Así se verán tus avisos.", icon: "icon-192.png" }); toast("Te mandé un aviso de prueba"); }
-    else toast("Listo, te avisaré aquí");
+    // La prueba la manda el robot (igual que los avisos de verdad), así se ve si de verdad llegan.
+    await fb.F.setDoc(docRef("estado", "avisos"), { pruebaPedida: Date.now() }, { merge: true });
+    toast(had === token ? "Pedí un aviso de prueba: te llega en la siguiente revisión" : "Listo, te avisaré aquí. Te mando una prueba en unos minutos", { ms: 5000 });
     render();
   } catch (e) { console.error(e); toast(e && e.code === "permission-denied" ? "Firebase no dio permiso. Faltan las reglas nuevas." : "No se pudieron activar: " + ((e && (e.code || e.message)) || "error")); }
 }

@@ -259,6 +259,13 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(L.evDoneOn({ done: true }, "2026-12-08") && !L.evDoneOn({ done: false }, "2026-12-08"), "actividad lista");
   ok(L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-08") && !L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-15"), "en las que se repiten, lista solo ese día");
   ok(!L.evDoneOn({ info: true, done: true }, "2026-12-08") && !L.evDoneOn({ info: true, repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-08"), "solo para saber: nunca cuenta como lista");
+  {
+    const n = Date.parse("2026-12-14T16:00:00Z");
+    ok(L.pruebaPendiente({ pruebaPedida: n - 60000 }, n), "prueba pedida y sin mandar: se manda");
+    ok(!L.pruebaPendiente({ pruebaPedida: n - 60000, pruebaEnviada: n - 30000 }, n), "prueba ya mandada: no se repite");
+    ok(L.pruebaPendiente({ pruebaPedida: n - 60000, pruebaEnviada: n - 3600000 }, n), "prueba nueva después de otra: se manda");
+    ok(!L.pruebaPendiente({ pruebaPedida: n - 2 * 86400000 }, n) && !L.pruebaPendiente({}, n) && !L.pruebaPendiente(null, n), "prueba vieja o sin pedir: nada");
+  }
 
   /* ---------- Actividades canceladas ---------- */
   ok(L.evCancelOn({ cancelada: true }, "2026-12-08") && !L.evCancelOn({}, "2026-12-08"), "actividad cancelada");

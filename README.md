@@ -124,7 +124,9 @@ Usa el mismo proyecto de Firebase e inicio de sesión con Google. Lo tuyo se gua
 
 ### Avisos al cel, calendarios y Notion
 
-Lo hace el Action [`Mi Agenda - avisos, calendarios y Notion`](.github/workflows/oficina-avisos.yml) con [`oficina-avisos/`](oficina-avisos/). Usa el mismo secreto `FIREBASE_SERVICE_ACCOUNT` y no imprime nombres, títulos, links ni fechas en sus registros, porque el repo es público. Está programado cada 15 minutos, pero GitHub puede tardar horas en correr las tareas programadas; para correrlo al momento: Actions → *Mi Agenda - avisos, calendarios y Notion* → **Run workflow**.
+Lo hace el Action [`Mi Agenda - avisos, calendarios y Notion`](.github/workflows/oficina-avisos.yml) con [`oficina-avisos/`](oficina-avisos/). Usa el mismo secreto `FIREBASE_SERVICE_ACCOUNT` y no imprime nombres, títulos, links ni fechas en sus registros, porque el repo es público. Está programado cada 15 minutos, pero en la práctica GitHub solo corre las tareas programadas 2 o 3 veces al día, y así los avisos de "30 min antes" casi nunca salen. Por eso un reloj externo (cron-job.org, paso 3 de la configuración) lo arranca cada 5 minutos; el horario de GitHub se queda de respaldo. Para correrlo al momento: Actions → *Mi Agenda - avisos, calendarios y Notion* → **Run workflow**.
+
+En cada vuelta el Action guarda en `oficina/{uid}/estado/avisos` cuándo revisó y a cuántos dispositivos puede avisar. *Ajustes → Avisos al cel* lo enseña (**Robot de avisos**: en verde si revisó hace menos de 25 min, en rojo si va lento), junto con **Dónde te llegan** (los dispositivos con avisos). **Probar** le pide al robot un aviso de prueba de verdad, que llega en su siguiente vuelta, y luego dice a cuántos dispositivos se mandó.
 
 - **Avisos:** resumen del día (con lo de pareja y las fases de hoy) a la hora y en los días que elijas (por omisión 8:00 de lunes a viernes: “Hoy cumple años Mamá · 3 eventos (el primero a las 9:30 am: Junta) · 2 pendientes para hoy, 1 vencido”), los avisos de cada actividad y de cada fase (también las de pareja), los pendientes con hora y los cumpleaños un día antes y el mismo día. Todo se apaga o prende en *Ajustes → Avisos al cel*.
 - **Calendarios de Apple / Google / Outlook → la app:** en *Ajustes* pegas el link del calendario (el *Calendario público* de iCloud, la *dirección secreta en formato iCal* de Google o el ICS de Outlook) y eliges si va a Trabajo o a Personal. El Action lo lee, entiende las repeticiones, excepciones y zonas horarias, y guarda de 30 días atrás a 6 meses adelante en `oficina/{uid}/externos`.
@@ -135,12 +137,16 @@ Lo hace el Action [`Mi Agenda - avisos, calendarios y Notion`](.github/workflows
 
 1. **Firestore Database → Rules**: pega todo el contenido de [`firestore.rules`](firestore.rules) (trae las reglas de `oficina`) y publica.
 2. Abre `https://eliaflores.github.io/Personal/oficina/` y entra con Google. **En iPhone**, agrégala a inicio desde `https://personal-75acf.firebaseapp.com/oficina/` (Safari → Compartir → Agregar a inicio): es la misma app con los mismos datos, pero en la app de inicio del iPhone Google solo deja entrar desde la dirección de Firebase. Esa copia la publica el Action [`Publicar en Firebase Hosting`](.github/workflows/publicar.yml) cada vez que cambia `oficina/`. En Android: Chrome, menú → Instalar app.
-3. En cada dispositivo: *Ajustes → Avisos al cel → Activar* (en iPhone, desde la app agregada a inicio).
-4. **Notion** (opcional):
+3. **Reloj de avisos** (para que los avisos lleguen a tiempo):
+   1. En GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → *Generate new token*: solo el repositorio **Personal**, con **Repository permissions → Actions: Read and write** (nada más). Copia el token.
+   2. En [cron-job.org](https://console.cron-job.org/signup) crea una cuenta y un *cronjob*: URL `https://api.github.com/repos/eliaflores/Personal/actions/workflows/oficina-avisos.yml/dispatches`, cada 5 minutos. En *Advanced*: método **POST**; headers `Authorization: Bearer <token>`, `Accept: application/vnd.github+json` y `Content-Type: application/json`; cuerpo `{"ref":"main"}`. La prueba debe responder **204**.
+   3. Para Nuestros Planes se puede hacer otro cronjob igual con `planes-avisos.yml` en la URL.
+4. En cada dispositivo: *Ajustes → Avisos al cel → Activar* (en iPhone, desde la app agregada a inicio). Llega una prueba en unos minutos.
+5. **Notion** (opcional):
    1. En [notion.so/profile/integrations](https://www.notion.so/profile/integrations) crea una integración **interna** llamada “Mi Oficina” y copia su **Internal Integration Secret**.
    2. En GitHub: Settings → Secrets and variables → Actions → **New repository secret**, nombre `NOTION_TOKEN_OFICINA`, y pega el secreto.
    3. En Notion abre la base **Mi Oficina**, toca **•••** → **Conexiones** → agrega **Mi Oficina**. Copia el link de la base (**•••** → *Copiar enlace*) y pégalo en la app, en *Ajustes → Notion*.
-5. **Calendario para Apple** (opcional):
+6. **Calendario para Apple** (opcional):
    1. En GitHub → Settings → Developer settings → Personal access tokens → **Fine-grained tokens** → *Generate new token*, con **Account permissions → Gists: Read and write** (nada más).
    2. En este repo: Settings → Secrets and variables → Actions → **New repository secret**: `GIST_TOKEN` con ese token, y `OFICINA_CORREOS` con tu correo de Google (así nadie más puede crear calendarios con tu cuenta).
    3. En la app, *Ajustes → Ver Mi Agenda en Apple Calendar* → prende *Publicar mi calendario*.
