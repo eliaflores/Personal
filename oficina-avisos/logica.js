@@ -242,7 +242,8 @@ function phaseReminders(e, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 
 module.exports.phaseReminders = phaseReminders;
 
 // ¿La actividad ya quedó lista ese día? (en las que se repiten se marca cada día: hechos)
-const evDoneOn = (e, occ) => (e && (e.repeat || "no") !== "no" ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!(e && e.done));
+// Las que son "solo para saber" (info) nunca cuentan como listas: siempre avisan y salen en el resumen.
+const evDoneOn = (e, occ) => (!e || e.info ? false : (e.repeat || "no") !== "no" ? Array.isArray(e.hechos) && e.hechos.includes(occ) : !!e.done);
 module.exports.evDoneOn = evDoneOn;
 // ¿Se canceló ese día? (en las que se repiten se cancela cada día: canceladas). Lo cancelado no avisa.
 const evCancelOn = (e, occ) => (e && (e.repeat || "no") !== "no" ? Array.isArray(e.canceladas) && e.canceladas.includes(occ) : !!(e && e.cancelada));

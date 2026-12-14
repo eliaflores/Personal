@@ -258,6 +258,7 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   /* ---------- Actividades listas ---------- */
   ok(L.evDoneOn({ done: true }, "2026-12-08") && !L.evDoneOn({ done: false }, "2026-12-08"), "actividad lista");
   ok(L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-08") && !L.evDoneOn({ repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-15"), "en las que se repiten, lista solo ese día");
+  ok(!L.evDoneOn({ info: true, done: true }, "2026-12-08") && !L.evDoneOn({ info: true, repeat: "semanal", hechos: ["2026-12-08"] }, "2026-12-08"), "solo para saber: nunca cuenta como lista");
 
   /* ---------- Actividades canceladas ---------- */
   ok(L.evCancelOn({ cancelada: true }, "2026-12-08") && !L.evCancelOn({}, "2026-12-08"), "actividad cancelada");
