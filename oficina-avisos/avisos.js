@@ -112,9 +112,9 @@ const same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
     // Los avisos normales de esos eventos los manda la app de Planes; aquí no se repiten.
     let parejaDocs = [];
     try {
-      const cq = await db.collection("planes").where("members", "array-contains", uid).limit(1).get();
+      const cq = await db.collection("planes").where("members", "array-contains", uid).limit(10).get();
       if (!cq.empty) {
-        const cref = cq.docs[0].ref, pm = new Map();
+        const cref = L.bestSpace(cq.docs).ref, pm = new Map();
         for (const d of (await cref.collection("eventos").where("date", ">=", L.addDays(today, -30)).get()).docs) pm.set(d.id, d);
         for (const d of (await cref.collection("eventos").where("repeat", "in", ["semanal", "mensual", "anual"]).get()).docs) pm.set(d.id, d);
         for (const d of (await cref.collection("eventos").where("fasesN", ">", 0).get()).docs) pm.set(d.id, d);
