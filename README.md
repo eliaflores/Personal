@@ -9,8 +9,8 @@ App que junta todo en un solo lugar (carpeta [`planner/`](planner/)): plan de la
 
 Se está armando por pasos. Mi Cartera y Mi Agenda siguen funcionando igual y **no se borran** hasta que todo esté aquí:
 
-1. Base: planner con Google, base de datos y menú para el celular. *Dinero* y *Agenda* muestran cuánto hay guardado y abren la app completa (solo leen).
-2. Dinero: Mi Cartera completa, sobre los mismos datos (`users/{uid}/items`).
+1. Base: planner con Google, base de datos y menú para el celular. *Agenda* muestra cuánto hay guardado y abre la app completa (solo lee). **Listo.**
+2. Dinero: Mi Cartera completa ([`planner/dinero.js`](planner/dinero.js)), sobre los mismos datos (`users/{uid}/items`): lo que cambies en una sale en la otra. **Listo.**
 3. Agenda: Mi Agenda completa, sobre los mismos datos (`oficina/{uid}`), con avisos.
 4. Inicio con todo junto y repaso en el celular.
 5. Retirar las apps viejas.

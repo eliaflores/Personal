@@ -1,4 +1,5 @@
 // Life Planner: todo en un solo lugar. Datos en users/{uid}/planner (reglas: firestore.rules).
+import * as dinero from "./dinero.js";
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -27,9 +28,7 @@ const firebaseConfig={
 };
 const ON_GH=location.hostname.endsWith("github.io");
 const HOME="https://personal-75acf.firebaseapp.com/planner/";
-// En Firebase Hosting, Mi Cartera vive en la raíz; en GitHub Pages y en la compu, en su carpeta.
-const ON_FB=location.hostname.endsWith("firebaseapp.com");
-const URL_CARTERA=ON_FB?"/":"../mi-cartera/",URL_AGENDA="../oficina/";
+const URL_AGENDA="../oficina/";
 let fb=null,unsubs=[];
 async function loadFirebase(){
   const[A,U,F]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")]);
@@ -40,7 +39,7 @@ async function loadFirebase(){
 }
 
 /* ---------- datos: users/{uid}/planner/{id}, solo los ve su dueña ---------- */
-const S={items:new Map(),loaded:false,uid:null,cartera:null,agenda:{}};
+const S={items:new Map(),loaded:false,uid:null,agenda:{}};
 const ref=id=>fb.F.doc(fb.db,"users",S.uid,"planner",id);
 const saveErr=e=>{console.error(e);toast(e&&e.code==="permission-denied"?"Firebase no dio permiso para guardar.":"No se pudo guardar. Revisa tu conexión.")};
 // No espera a internet: Firestore guarda en el dispositivo y sube los cambios cuando hay conexión.
@@ -65,9 +64,8 @@ function listen(){
     clearTimeout(tm);say(navigator.onLine?"":"Sin conexión: tus cambios se suben cuando vuelva el internet.");
     S.items=new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));S.loaded=true;render();
   },e=>{clearTimeout(tm);console.error(e);S.loaded=true;say(e.code==="permission-denied"?"Firebase no dio permiso para leer tus datos.":"No se pudieron cargar tus datos. Intenta más tarde.");render()}));
-  // De las otras dos apps, por ahora solo se lee (nunca se escribe): cuántas cosas hay en cada una.
+  // De Mi Agenda, por ahora solo se lee (nunca se escribe): cuántas cosas hay.
   const peek=(path,set)=>unsubs.push(F.onSnapshot(F.collection(db,...path),q=>{if(q.empty&&q.metadata.fromCache)return;set(q);render()},e=>console.warn(e)));
-  peek(["users",u,"items"],q=>{const n=k=>q.docs.filter(d=>d.data().kind===k).length;S.cartera={card:n("card"),exp:n("exp"),saving:n("saving")}});
   ["eventos","pendientes","cumples"].forEach(c=>peek(["oficina",u,c],q=>{S.agenda[c]=q.size}));
 }
 
@@ -88,7 +86,7 @@ const VIEWS=["inicio","plan","agenda","habitos","metas","tu-ano","dinero","retos
 let view="inicio",pending=false;
 const st={chSel:"all",mealOff:0,trip:null,weekOff:0,habOff:0,month:ds(today()).slice(0,7),area:null,planMode:"semana",monthOff:0,selDay:ds(today())};
 try{const pm=localStorage.getItem("lp-planmode");if(pm==="mes"||pm==="semana")st.planMode=pm}catch(e){}
-function route(){const h=location.hash.slice(1);view=VIEWS.includes(h)?h:"inicio";$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("#tbMore").classList.toggle("on",!["inicio","plan","dinero"].includes(view));if($("#more").open)$("#more").close();render(true);window.scrollTo(0,0)}
+function route(){const h=location.hash.slice(1);view=/^dinero(-|$)/.test(h)?"dinero":VIEWS.includes(h)?h:"inicio";$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("#tbMore").classList.toggle("on",!["inicio","plan","dinero"].includes(view));if($("#more").open)$("#more").close();render(true);window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
 
 function render(force){
@@ -96,8 +94,10 @@ function render(force){
   if(!force&&ae&&$("#view").contains(ae)&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)){pending=true;return}
   pending=false;
   if(!S.uid)return;
+  const isD=view==="dinero";$("#view").hidden=isD;$("#dinero").hidden=!isD;
+  if(isD){if(force)dinero.render();return}
   if(!S.loaded){$("#view").innerHTML='<h1 style="font-size:44px">Cargando…</h1>';return}
-  const fn={inicio:vInicio,plan:vPlan,habitos:vHabitos,metas:vMetas,"tu-ano":vYear,retos:vRetos,comidas:vComidas,viajes:vViajes,dinero:vDinero,agenda:vAgenda}[view]||vInicio;
+  const fn={inicio:vInicio,plan:vPlan,habitos:vHabitos,metas:vMetas,"tu-ano":vYear,retos:vRetos,comidas:vComidas,viajes:vViajes,agenda:vAgenda}[view]||vInicio;
   $("#view").innerHTML=fn();
   bind[view]&&bind[view]();
 }
@@ -133,17 +133,24 @@ function vInicio(){
   <div class="grid g2">
    <section class="panel"><p class="lbl">Hoy</p><div style="display:flex;flex-direction:column;gap:6px">${tasks.map(taskCard).join("")||`<div class="empty">Nada para hoy. Agrega una tarea o pásala desde la bandeja.</div>`}</div></section>
    <section class="panel"><p class="lbl">Hábitos de hoy</p>${habits.length?`<div class="list">${habits.map(h=>`<div class="it"><button class="tick${h.days&&h.days[t]?" on":""}" data-hab="${esc(h.id)}" aria-label="Marcar">${h.days&&h.days[t]?"✓":""}</button><div class="m">${esc(h.name)}</div><span class="chip o">${streak(h)} días seguidos</span></div>`).join("")}</div>`:`<div class="empty">Todavía no tienes hábitos. <a href="#habitos">Crear uno</a></div>`}</section>
-   <section class="panel"><p class="lbl">Tus otras apps</p>${statsHtml(dinStats())}${statsHtml(ageStats())}<div class="row"><a class="btn sm" href="#dinero">Dinero</a><a class="btn sm" href="#agenda">Agenda</a></div></section>
+   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Dinero</p><a class="btn sm" href="#dinero">Abrir</a></div>${dineroHtml()}</section>
+   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Agenda</p><a class="btn sm" href="#agenda">Abrir</a></div>${statsHtml(ageStats())}</section>
    <section class="panel"><p class="lbl">Metas</p>${goals.length?goals.map(g=>`<div style="margin-bottom:14px"><div class="spread sm"><b>${esc(g.title)}</b><span class="num">${gPct(g)}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${gPct(g)}%"></i></div></div>`).join(""):`<div class="empty">Sin metas aún. <a href="#metas">Agregar una</a></div>`}</section>
   </div>`;
 }
 
-/* ---------- DINERO y AGENDA: puente hacia las apps completas mientras se integran aquí ---------- */
+/* ---------- DINERO: resumen para Inicio (la sección completa está en dinero.js) ---------- */
+function dineroHtml(){
+  const c=dinero.summary();if(!c)return'<div class="empty">Cargando…</div>';
+  if(!c.has)return'<div class="empty">Registra tus tarjetas y gastos en <a href="#dinero">Dinero</a>.</div>';
+  const n=c.next,when=n&&(n.days<0?"venció el "+n.date:n.days===0?"hoy":n.days===1?"mañana":n.date+", en "+n.days+" días");
+  return `<div class="big num" style="margin-top:12px">${money(c.month)}</div><p class="mut sm" style="margin:6px 0 12px">gastado este mes · deuda en tarjetas ${money(c.debt)}</p>${n?`<p class="sm" style="margin:0">Próximo pago: <b>${esc(n.name)}</b> · <b class="num">${money(n.amount)}</b> <span class="mut">(${when})</span></p>`:""}${c.alerts?`<p class="sm" style="margin:8px 0 0"><a href="#dinero">${c.alerts===1?"1 aviso por revisar":c.alerts+" avisos por revisar"}</a></p>`:""}`;
+}
+
+/* ---------- AGENDA: puente hacia la app completa mientras se integra aquí ---------- */
 const statsHtml=a=>`<div class="stats">${a.map(([n,l])=>`<div><b class="num">${n??"…"}</b><span>${l}</span></div>`).join("")}</div>`;
-const dinStats=()=>[[S.cartera?.card,"tarjetas"],[S.cartera?.exp,"gastos"],[S.cartera?.saving,"ahorros"]];
 const ageStats=()=>[[S.agenda.eventos,"actividades"],[S.agenda.pendientes,"pendientes"],[S.agenda.cumples,"cumpleaños"]];
 const bridge=(t,p,stats,url,app)=>`<div class="head"><div><h1>${t}</h1><p>${p}</p></div></div><section class="panel" style="max-width:560px"><p class="lbl">Lo que ya tienes guardado</p>${statsHtml(stats)}<p class="mut sm" style="margin:0 0 16px">Esta sección todavía no está dentro del planner. Mientras, ábrela aquí: es la misma cuenta y los mismos datos.</p><a class="btn pri" href="${url}">Abrir ${app}</a></section>`;
-const vDinero=()=>bridge("Dinero","Tarjetas, gastos, pagos y ahorro.",dinStats(),URL_CARTERA,"Mi Cartera");
 const vAgenda=()=>bridge("Agenda","Trabajo, personal, pareja y cumpleaños.",ageStats(),URL_AGENDA,"Mi Agenda");
 
 /* ---------- PLAN ---------- */
@@ -433,7 +440,7 @@ bind.viajes=()=>{
 };
 
 /* ---------- menú del celular ---------- */
-$("#tbAdd").onclick=()=>{if(S.loaded)taskDlg(view==="plan"&&st.planMode==="mes"?{kind:"task",text:"",date:st.selDay,time:"",done:false,color:0}:undefined)};
+$("#tbAdd").onclick=()=>{if(view==="dinero")dinero.newExpense();else if(S.loaded)taskDlg(view==="plan"&&st.planMode==="mes"?{kind:"task",text:"",date:st.selDay,time:"",done:false,color:0}:undefined)};
 $("#tbMore").onclick=()=>$("#more").showModal();
 $("#moreX").onclick=()=>$("#more").close();
 $("#more").onclick=e=>{if(e.target.id==="more"||e.target.closest("nav a"))$("#more").close()};
@@ -463,8 +470,8 @@ route();
 loadFirebase().then(()=>{
   fb.U.getRedirectResult(fb.auth).catch(authErr);
   fb.U.onAuthStateChanged(fb.auth,user=>{
-    unsubs.forEach(f=>f());unsubs=[];if(dlg.open)dlg.close();
-    Object.assign(S,{items:new Map(),loaded:false,uid:user?user.uid:null,cartera:null,agenda:{}});
+    unsubs.forEach(f=>f());unsubs=[];dinero.stop();if(dlg.open)dlg.close();
+    Object.assign(S,{items:new Map(),loaded:false,uid:user?user.uid:null,agenda:{}});
     if(!user){
       $("#view").innerHTML="";
       if(mustMove)showSignin("En la app del iPhone, Google no deja entrar desde esta dirección. Abre en Safari "+HOME+" y desde ahí agrégala a inicio.",false);
@@ -472,7 +479,7 @@ loadFirebase().then(()=>{
       return;
     }
     $$("[data-mail]").forEach(e=>e.textContent=user.email||"");
-    $("#signin").hidden=true;$("#shell").hidden=false;listen();render(true);
+    $("#signin").hidden=true;$("#shell").hidden=false;listen();dinero.start(fb,user,()=>{if(view==="inicio")render()});render(true);
   });
 }).catch(e=>{console.error(e);showSignin("No se pudo conectar. Revisa tu internet y recarga la página.",false)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

@@ -38,6 +38,13 @@ function paceMessage(exps) {
   return null;
 }
 
+// Si el aviso se activó desde Life Planner, abre su sección Dinero; si fue desde Mi Cartera, abre Mi Cartera.
+function linkFor(t, hash) {
+  if (t.app !== "planner") return APP_URL + hash;
+  const v = hash.replace("#", "");
+  return APP_URL + "planner/#dinero" + (v && v !== "resumen" ? "-" + v : "");
+}
+
 async function sendAll(tokens, msgs, userRef) {
   let sent = 0;
   for (const t of tokens) {
@@ -45,8 +52,8 @@ async function sendAll(tokens, msgs, userRef) {
       try {
         await admin.messaging().send({
           token: t.token,
-          data: { title: m.title, body: m.body || "", tag: m.tag || "", url: APP_URL + (m.hash || "#resumen") },
-          webpush: { headers: { Urgency: "high", TTL: "43200" }, fcmOptions: { link: APP_URL } },
+          data: { title: m.title, body: m.body || "", tag: m.tag || "", url: linkFor(t, m.hash || "#resumen") },
+          webpush: { headers: { Urgency: "high", TTL: "43200" }, fcmOptions: { link: linkFor(t, "") } },
         });
         sent++;
       } catch (e) {
