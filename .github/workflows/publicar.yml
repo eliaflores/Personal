@@ -6,6 +6,7 @@ on:
     paths:
       - "mi-cartera/**"
       - "oficina/**"
+      - "planner/**"
       - "firebase.json"
       - ".github/workflows/publicar.yml"
   workflow_dispatch:
@@ -19,6 +20,8 @@ jobs:
         run: sed -i "s/__APP_BUILD__/${GITHUB_SHA::7}/" mi-cartera/index.html
       - name: Agregar Mi Agenda en /oficina/ (en el iPhone, Google solo deja entrar desde esta dirección)
         run: cp -r oficina mi-cartera/oficina
+      - name: Agregar Life Planner en /planner/
+        run: cp -r planner mi-cartera/planner
       - uses: FirebaseExtended/action-hosting-deploy@v0
         with:
           repoToken: ${{ secrets.GITHUB_TOKEN }}

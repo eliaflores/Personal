@@ -1,5 +1,20 @@
 # Personal
 
+## Life Planner
+
+App que junta todo en un solo lugar (carpeta [`planner/`](planner/)): plan de la semana y del mes, hábitos, metas, rueda de vida, retos, comidas con lista del súper y viajes. Usa el mismo proyecto de Firebase y el mismo inicio de sesión con Google que las otras apps. Lo suyo se guarda en `users/{uid}/planner`, que ya está cubierto por las reglas de [`firestore.rules`](firestore.rules): no hay que publicar reglas nuevas.
+
+- En línea: `https://eliaflores.github.io/Personal/planner/`
+- En iPhone, para agregarla a inicio: `https://personal-75acf.firebaseapp.com/planner/` (Safari → Compartir → Agregar a inicio).
+
+Se está armando por pasos. Mi Cartera y Mi Agenda siguen funcionando igual y **no se borran** hasta que todo esté aquí:
+
+1. Base: planner con Google, base de datos y menú para el celular. *Dinero* y *Agenda* muestran cuánto hay guardado y abren la app completa (solo leen).
+2. Dinero: Mi Cartera completa, sobre los mismos datos (`users/{uid}/items`).
+3. Agenda: Mi Agenda completa, sobre los mismos datos (`oficina/{uid}`), con avisos.
+4. Inicio con todo junto y repaso en el celular.
+5. Retirar las apps viejas.
+
 ## Mi Cartera
 
 App web para llevar el control de gastos, tarjetas de crédito y débito, compras a meses sin intereses, pagos, plan de pagos según tus ingresos y metas de ahorro, con gráficas y fotos de tickets.
