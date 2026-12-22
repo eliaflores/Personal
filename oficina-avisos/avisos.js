@@ -31,8 +31,8 @@ async function send(tokens, m, path, tag) {
     try {
       await admin.messaging().send({
         token: t.data().token,
-        data: { title: m.title, body: m.body || "", tag, url: APP_URL + path },
-        webpush: { headers: { Urgency: "high", TTL: "21600" }, fcmOptions: { link: APP_URL + path } },
+        data: { title: m.title, body: m.body || "", tag, url: L.linkFor(t.data(), APP_URL, path) },
+        webpush: { headers: { Urgency: "high", TTL: "21600" }, fcmOptions: { link: L.linkFor(t.data(), APP_URL, path) } },
       });
       ok++;
     } catch (e) {

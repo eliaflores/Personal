@@ -484,13 +484,16 @@ h2{font-weight:700;letter-spacing:-.01em;text-transform:uppercase;font-size:22px
 /* ---------- se ve como el resto del planner ---------- */
 :host{
   --bg:#ebe8e3; --surface:#faf9f7; --surface-2:#f1eee9; --line:#e0dbd3; --fg:#231c17; --muted:#7d736a;
-  --f-display:"Instrument Serif",Georgia,serif; --f-body:"Inter",system-ui,-apple-system,sans-serif; --f-num:var(--f-body);
+  --f-display:var(--serif); --f-body:var(--sans); --f-num:var(--f-body);
   --good:#4d7a52; --bad:#b2483b; --warn:#96661a; --good-soft:#e3ebe0; --bad-soft:#f3e0db; --warn-soft:#f4ecd5; --t4:#faf9f7; --t4-fg:#231c17; --r:14px;
 }
 :host(:not([data-tema])){--blue:#bfd0e6;--beige:#dcd5ca;--accent-l:#2b1f18;--accent-d:#8aa3c4;--ink:#1f1713;--ink-2:#2c221d;--mint:#bfd0e6;--t1:#bfd0e6;--t2:#dcd5ca;--t3:#1f1713}
 @media (prefers-color-scheme:dark){:host(:not([data-theme="light"])){
   --bg:#16120f; --surface:#211b17; --surface-2:#2a231e; --line:#3a312a; --fg:#efe9e2; --muted:#a99d91; --accent-ink:#1d1611; --t3:#2c221d; --t4:#211b17; --t4-fg:#efe9e2;
   --good:#8fc095; --bad:#e48a7e; --warn:#e0b061; --good-soft:#26332a; --bad-soft:#3b2420; --warn-soft:#3a3322}}
+:host([data-theme="dark"]){
+  --bg:#16120f; --surface:#211b17; --surface-2:#2a231e; --line:#3a312a; --fg:#efe9e2; --muted:#a99d91; --accent-ink:#1d1611; --t3:#2c221d; --t4:#211b17; --t4-fg:#efe9e2;
+  --good:#8fc095; --bad:#e48a7e; --warn:#e0b061; --good-soft:#26332a; --bad-soft:#3b2420; --warn-soft:#3a3322}
 .root{background:transparent;font-size:14.5px}
 h1,h2,.dlg-h h2,.empty b{font-family:var(--f-display);font-weight:400;letter-spacing:0;text-transform:none;color:var(--fg)}
 h1{font-size:clamp(36px,5vw,48px)!important;line-height:1.05}

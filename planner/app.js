@@ -1,5 +1,6 @@
 // Life Planner: todo en un solo lugar. Datos en users/{uid}/planner (reglas: firestore.rules).
 import * as dinero from "./dinero.js";
+import * as agenda from "./agenda.js";
 const $=(s,e=document)=>e.querySelector(s), $$=(s,e=document)=>[...e.querySelectorAll(s)];
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7);
@@ -28,7 +29,6 @@ const firebaseConfig={
 };
 const ON_GH=location.hostname.endsWith("github.io");
 const HOME="https://personal-75acf.firebaseapp.com/planner/";
-const URL_AGENDA="../oficina/";
 let fb=null,unsubs=[];
 async function loadFirebase(){
   const[A,U,F]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")]);
@@ -39,7 +39,7 @@ async function loadFirebase(){
 }
 
 /* ---------- datos: users/{uid}/planner/{id}, solo los ve su dueña ---------- */
-const S={items:new Map(),loaded:false,uid:null,agenda:{}};
+const S={items:new Map(),loaded:false,uid:null};
 const ref=id=>fb.F.doc(fb.db,"users",S.uid,"planner",id);
 const saveErr=e=>{console.error(e);toast(e&&e.code==="permission-denied"?"Firebase no dio permiso para guardar.":"No se pudo guardar. Revisa tu conexión.")};
 // No espera a internet: Firestore guarda en el dispositivo y sube los cambios cuando hay conexión.
@@ -58,15 +58,13 @@ function listen(){
   const say=t=>{ban.hidden=!t;ban.textContent=t||""};
   const tm=setTimeout(()=>{if(!S.loaded)say("Aún no cargan tus datos. Revisa tu conexión.")},10000);
   unsubs.push(()=>clearTimeout(tm));
-  unsubs.push(F.onSnapshot(F.collection(db,"users",u,"planner"),snap=>{
+  unsubs.push(F.onSnapshot(F.collection(db,"users",u,"planner"),{includeMetadataChanges:true},snap=>{
     // Una respuesta vacía de la memoria del dispositivo no cuenta: espera a lo que diga el servidor.
     if(snap.empty&&snap.metadata.fromCache&&!S.loaded&&navigator.onLine)return;
     clearTimeout(tm);say(navigator.onLine?"":"Sin conexión: tus cambios se suben cuando vuelva el internet.");
+    if(S.loaded&&!snap.docChanges().length)return;
     S.items=new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}]));S.loaded=true;render();
   },e=>{clearTimeout(tm);console.error(e);S.loaded=true;say(e.code==="permission-denied"?"Firebase no dio permiso para leer tus datos.":"No se pudieron cargar tus datos. Intenta más tarde.");render()}));
-  // De Mi Agenda, por ahora solo se lee (nunca se escribe): cuántas cosas hay.
-  const peek=(path,set)=>unsubs.push(F.onSnapshot(F.collection(db,...path),q=>{if(q.empty&&q.metadata.fromCache)return;set(q);render()},e=>console.warn(e)));
-  ["eventos","pendientes","cumples"].forEach(c=>peek(["oficina",u,c],q=>{S.agenda[c]=q.size}));
 }
 
 /* ---------- utilidades UI ---------- */
@@ -86,7 +84,7 @@ const VIEWS=["inicio","plan","agenda","habitos","metas","tu-ano","dinero","retos
 let view="inicio",pending=false;
 const st={chSel:"all",mealOff:0,trip:null,weekOff:0,habOff:0,month:ds(today()).slice(0,7),area:null,planMode:"semana",monthOff:0,selDay:ds(today())};
 try{const pm=localStorage.getItem("lp-planmode");if(pm==="mes"||pm==="semana")st.planMode=pm}catch(e){}
-function route(){const h=location.hash.slice(1);view=/^dinero(-|$)/.test(h)?"dinero":VIEWS.includes(h)?h:"inicio";$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("#tbMore").classList.toggle("on",!["inicio","plan","dinero"].includes(view));if($("#more").open)$("#more").close();render(true);window.scrollTo(0,0)}
+function route(){agenda.leave();const h=location.hash.slice(1);view=/^dinero(-|$)/.test(h)?"dinero":/^agenda(-|$)/.test(h)?"agenda":VIEWS.includes(h)?h:"inicio";$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("#tbMore").classList.toggle("on",!["inicio","plan","dinero"].includes(view));if($("#more").open)$("#more").close();render(true);window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
 
 function render(force){
@@ -94,10 +92,10 @@ function render(force){
   if(!force&&ae&&$("#view").contains(ae)&&/INPUT|TEXTAREA|SELECT/.test(ae.tagName)){pending=true;return}
   pending=false;
   if(!S.uid)return;
-  const isD=view==="dinero";$("#view").hidden=isD;$("#dinero").hidden=!isD;
-  if(isD){if(force)dinero.render();return}
+  const sec={dinero,agenda}[view];$("#view").hidden=!!sec;$("#dinero").hidden=view!=="dinero";$("#agenda").hidden=view!=="agenda";
+  if(sec){if(force)sec.render();return}
   if(!S.loaded){$("#view").innerHTML='<h1 style="font-size:44px">Cargando…</h1>';return}
-  const fn={inicio:vInicio,plan:vPlan,habitos:vHabitos,metas:vMetas,"tu-ano":vYear,retos:vRetos,comidas:vComidas,viajes:vViajes,agenda:vAgenda}[view]||vInicio;
+  const fn={inicio:vInicio,plan:vPlan,habitos:vHabitos,metas:vMetas,"tu-ano":vYear,retos:vRetos,comidas:vComidas,viajes:vViajes}[view]||vInicio;
   $("#view").innerHTML=fn();
   bind[view]&&bind[view]();
 }
@@ -133,8 +131,8 @@ function vInicio(){
   <div class="grid g2">
    <section class="panel"><p class="lbl">Hoy</p><div style="display:flex;flex-direction:column;gap:6px">${tasks.map(taskCard).join("")||`<div class="empty">Nada para hoy. Agrega una tarea o pásala desde la bandeja.</div>`}</div></section>
    <section class="panel"><p class="lbl">Hábitos de hoy</p>${habits.length?`<div class="list">${habits.map(h=>`<div class="it"><button class="tick${h.days&&h.days[t]?" on":""}" data-hab="${esc(h.id)}" aria-label="Marcar">${h.days&&h.days[t]?"✓":""}</button><div class="m">${esc(h.name)}</div><span class="chip o">${streak(h)} días seguidos</span></div>`).join("")}</div>`:`<div class="empty">Todavía no tienes hábitos. <a href="#habitos">Crear uno</a></div>`}</section>
-   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Dinero</p><a class="btn sm" href="#dinero">Abrir</a></div>${dineroHtml()}</section>
-   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Agenda</p><a class="btn sm" href="#agenda">Abrir</a></div>${statsHtml(ageStats())}</section>
+   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Dinero</p><a class="btn sm" href="#dinero">Abrir</a></div>${aparte(dineroHtml)}</section>
+   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Agenda</p><a class="btn sm" href="#agenda">Abrir</a></div>${aparte(agendaHtml)}</section>
    <section class="panel"><p class="lbl">Metas</p>${goals.length?goals.map(g=>`<div style="margin-bottom:14px"><div class="spread sm"><b>${esc(g.title)}</b><span class="num">${gPct(g)}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${gPct(g)}%"></i></div></div>`).join(""):`<div class="empty">Sin metas aún. <a href="#metas">Agregar una</a></div>`}</section>
   </div>`;
 }
@@ -147,11 +145,14 @@ function dineroHtml(){
   return `<div class="big num" style="margin-top:12px">${money(c.month)}</div><p class="mut sm" style="margin:6px 0 12px">gastado este mes · deuda en tarjetas ${money(c.debt)}</p>${n?`<p class="sm" style="margin:0">Próximo pago: <b>${esc(n.name)}</b> · <b class="num">${money(n.amount)}</b> <span class="mut">(${when})</span></p>`:""}${c.alerts?`<p class="sm" style="margin:8px 0 0"><a href="#dinero">${c.alerts===1?"1 aviso por revisar":c.alerts+" avisos por revisar"}</a></p>`:""}`;
 }
 
-/* ---------- AGENDA: puente hacia la app completa mientras se integra aquí ---------- */
-const statsHtml=a=>`<div class="stats">${a.map(([n,l])=>`<div><b class="num">${n??"…"}</b><span>${l}</span></div>`).join("")}</div>`;
-const ageStats=()=>[[S.agenda.eventos,"actividades"],[S.agenda.pendientes,"pendientes"],[S.agenda.cumples,"cumpleaños"]];
-const bridge=(t,p,stats,url,app)=>`<div class="head"><div><h1>${t}</h1><p>${p}</p></div></div><section class="panel" style="max-width:560px"><p class="lbl">Lo que ya tienes guardado</p>${statsHtml(stats)}<p class="mut sm" style="margin:0 0 16px">Esta sección todavía no está dentro del planner. Mientras, ábrela aquí: es la misma cuenta y los mismos datos.</p><a class="btn pri" href="${url}">Abrir ${app}</a></section>`;
-const vAgenda=()=>bridge("Agenda","Trabajo, personal, pareja y cumpleaños.",ageStats(),URL_AGENDA,"Mi Agenda");
+// Si un dato dañado hace fallar el resumen de una sección, lo demás del planner sigue funcionando.
+const aparte=f=>{try{return f()}catch(e){console.warn(e);return'<div class="empty">No se pudo mostrar este resumen.</div>'}};
+/* ---------- AGENDA: lo de hoy para Inicio (la sección completa está en agenda.js) ---------- */
+function agendaHtml(){
+  const g=agenda.hoy();if(!g)return'<div class="empty">Cargando…</div>';
+  if(g.error)return'<div class="empty">No se pudo cargar tu agenda. <a href="#agenda">Ver qué pasó</a></div>';
+  return `${g.items.length?`<div class="list aglist">${g.items.map(x=>`<a class="it${x.done||x.cancel?" off":""}" href="${esc(x.href)}"><i style="background:${x.color}"></i><span class="m"><span class="tt">${esc(x.title)}</span>${x.info||x.cancel?`<span class="mut sm">${x.cancel?"Cancelada":esc(x.info)}</span>`:""}</span><span class="mut sm num">${esc(x.when)}</span></a>`).join("")}</div>`:'<div class="empty">Nada en tu agenda para hoy.</div>'}<p class="sm mut" style="margin:10px 0 0"><a href="#agenda-pendientes">${g.abiertos===1?"1 pendiente abierto":g.abiertos+" pendientes abiertos"}</a>${g.vencidos?` · <span style="color:var(--bad)">${g.vencidos===1?"1 vencido":g.vencidos+" vencidos"}</span>`:""}</p>`;
+}
 
 /* ---------- PLAN ---------- */
 const planSeg=()=>`<div class="seg" role="group" aria-label="Vista"><button data-pm="semana" class="${st.planMode==="semana"?"on":""}">Semana</button><button data-pm="mes" class="${st.planMode==="mes"?"on":""}">Mes</button></div>`;
@@ -439,8 +440,28 @@ bind.viajes=()=>{
   $("#fPk").onsubmit=e=>{e.preventDefault();const f=e.target;upd("pack",a=>a.push({t:f.t.value.trim(),cat:f.c.value,done:false,buy:false}),"fPk")};
 };
 
+/* ---------- tema: automático, claro u oscuro, para todo el planner (se elige en Agenda → Ajustes) ---------- */
+function setTheme(t){
+  if(!["claro","oscuro"].includes(t))t="auto";
+  const en={claro:"light",oscuro:"dark"}[t];
+  [document.documentElement,$("#dinero")].forEach(e=>en?e.setAttribute("data-theme",en):e.removeAttribute("data-theme"));
+  $("#agenda").setAttribute("data-theme",t);try{localStorage.setItem("oficina.tema",t)}catch(e){}
+}
+{let t="auto";try{t=localStorage.getItem("oficina.tema")||t}catch(e){}setTheme(t)}
+
+/* ---------- atajos del ícono (manifest): ?nuevo=tarea | gasto | actividad | pendiente | personal | cumple ---------- */
+let atajo=new URLSearchParams(location.search).get("nuevo");
+function abrirAtajo(){
+  if(!atajo)return;
+  const listo={gasto:()=>dinero.summary(),tarea:()=>S.loaded}[atajo]||(()=>agenda.listo());
+  if(!listo())return setTimeout(abrirAtajo,300);
+  const q=atajo;atajo=null;
+  history.replaceState(null,"",location.pathname+"#"+(q==="gasto"?"dinero":q==="tarea"?"plan":q==="actividad"?"agenda":q==="cumple"?"agenda-cumples":"agenda-pendientes"));route();
+  if(q==="gasto")dinero.newExpense();else if(q==="tarea")taskDlg();else agenda.nuevo(q);
+}
+
 /* ---------- menú del celular ---------- */
-$("#tbAdd").onclick=()=>{if(view==="dinero")dinero.newExpense();else if(S.loaded)taskDlg(view==="plan"&&st.planMode==="mes"?{kind:"task",text:"",date:st.selDay,time:"",done:false,color:0}:undefined)};
+$("#tbAdd").onclick=()=>{if(view==="dinero")dinero.newExpense();else if(view==="agenda")agenda.add();else if(S.loaded)taskDlg(view==="plan"&&st.planMode==="mes"?{kind:"task",text:"",date:st.selDay,time:"",done:false,color:0}:undefined)};
 $("#tbMore").onclick=()=>$("#more").showModal();
 $("#moreX").onclick=()=>$("#more").close();
 $("#more").onclick=e=>{if(e.target.id==="more"||e.target.closest("nav a"))$("#more").close()};
@@ -470,8 +491,8 @@ route();
 loadFirebase().then(()=>{
   fb.U.getRedirectResult(fb.auth).catch(authErr);
   fb.U.onAuthStateChanged(fb.auth,user=>{
-    unsubs.forEach(f=>f());unsubs=[];dinero.stop();if(dlg.open)dlg.close();
-    Object.assign(S,{items:new Map(),loaded:false,uid:user?user.uid:null,agenda:{}});
+    unsubs.forEach(f=>f());unsubs=[];dinero.stop();agenda.stop();if(dlg.open)dlg.close();
+    Object.assign(S,{items:new Map(),loaded:false,uid:user?user.uid:null});
     if(!user){
       $("#view").innerHTML="";
       if(mustMove)showSignin("En la app del iPhone, Google no deja entrar desde esta dirección. Abre en Safari "+HOME+" y desde ahí agrégala a inicio.",false);
@@ -479,7 +500,7 @@ loadFirebase().then(()=>{
       return;
     }
     $$("[data-mail]").forEach(e=>e.textContent=user.email||"");
-    $("#signin").hidden=true;$("#shell").hidden=false;listen();dinero.start(fb,user,()=>{if(view==="inicio")render()});render(true);
+    $("#signin").hidden=true;$("#shell").hidden=false;listen();const inicio=()=>{if(view==="inicio")render()};dinero.start(fb,user,inicio);agenda.start(fb,user,{change:inicio,theme:setTheme});render(true);abrirAtajo();
   });
 }).catch(e=>{console.error(e);showSignin("No se pudo conectar. Revisa tu internet y recarga la página.",false)});
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});

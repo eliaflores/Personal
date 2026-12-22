@@ -40,9 +40,10 @@ function paceMessage(exps) {
 
 // Si el aviso se activó desde Life Planner, abre su sección Dinero; si fue desde Mi Cartera, abre Mi Cartera.
 function linkFor(t, hash) {
-  if (t.app !== "planner") return APP_URL + hash;
+  if (!t.planner && t.app !== "planner") return APP_URL + hash;
+  const base = /\.github\.io$/.test(t.host || "") ? "https://eliaflores.github.io/Personal/" : APP_URL;
   const v = hash.replace("#", "");
-  return APP_URL + "planner/#dinero" + (v && v !== "resumen" ? "-" + v : "");
+  return base + "planner/#dinero" + (v && v !== "resumen" ? "-" + v : "");
 }
 
 async function sendAll(tokens, msgs, userRef) {

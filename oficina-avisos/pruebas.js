@@ -285,6 +285,12 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
   ok(/RECURRENCE-ID;VALUE=DATE:20270101/.test(fA), "serie de todo el día: el día cancelado sale aparte");
   ok(L.dueReminders({ ...serieC, remind: ["30m"] }, at("2026-12-17", "07:35"), { tz: TZ }).length === 1 && L.evCancelOn(serieC, "2026-12-17"), "el aviso del día cancelado se detecta (y se salta al mandar)");
 
+  /* ---------- A dónde abre cada aviso ---------- */
+  const viejo = "https://eliaflores.github.io/Personal/oficina/";
+  eq(L.linkFor({ app: true, host: "eliaflores.github.io" }, viejo, "#evento/a1"), viejo + "#evento/a1", "dispositivo de Mi Agenda: abre Mi Agenda");
+  eq(L.linkFor({ planner: true, host: "personal-75acf.firebaseapp.com" }, viejo, "#evento/pareja-a1"), "https://personal-75acf.firebaseapp.com/planner/#agenda-evento/pareja-a1", "dispositivo del planner: abre su Agenda en la misma dirección");
+  eq(L.linkFor({ planner: true, host: "eliaflores.github.io" }, viejo, "#calendario"), "https://eliaflores.github.io/Personal/planner/#agenda", "el calendario es #agenda");
+
   console.log(f ? `${f} de ${n} pruebas fallaron` : `Las ${n} pruebas de Mi Agenda pasaron.`);
   process.exit(f ? 1 : 0);
 })().catch((e) => { console.error(e); process.exit(1); });

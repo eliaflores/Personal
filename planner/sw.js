@@ -1,7 +1,7 @@
 // Service worker de Life Planner: guarda la app para abrirla sin internet. Solo toca su propia memoria ("planner-").
 // También muestra los avisos que llegan con la app cerrada.
-const CACHE = "planner-v2";
-const SHELL = ["./", "app.js", "dinero.js", "dinero.css", "manifest.json", "icon-192.png", "icon-180.png"];
+const CACHE = "planner-v3";
+const SHELL = ["./", "app.js", "dinero.js", "dinero.css", "agenda.js", "agenda.css", "avisos.js", "manifest.json", "icon-192.png", "icon-180.png"];
 
 self.addEventListener("install", (e) => {
   self.skipWaiting();

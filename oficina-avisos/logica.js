@@ -262,3 +262,12 @@ module.exports.evDoneOn = evDoneOn;
 // ¿Se canceló ese día? (en las que se repiten se cancela cada día: canceladas). Lo cancelado no avisa.
 const evCancelOn = (e, occ) => (e && (e.repeat || "no") !== "no" ? Array.isArray(e.canceladas) && e.canceladas.includes(occ) : !!(e && e.cancelada));
 module.exports.evCancelOn = evCancelOn;
+
+// A dónde abre el aviso: a Mi Agenda o, si se activó desde el planner (planner: true), a su sección Agenda en la misma dirección.
+const linkFor = (t, appUrl, path) => {
+  if (!t || !t.planner) return appUrl + path;
+  const base = /\.firebaseapp\.com$/.test(t.host || "") ? "https://personal-75acf.firebaseapp.com/" : "https://eliaflores.github.io/Personal/";
+  const v = String(path || "").replace("#", "");
+  return base + "planner/#agenda" + (v && v !== "calendario" ? "-" + v : "");
+};
+module.exports.linkFor = linkFor;

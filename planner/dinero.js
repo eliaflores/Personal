@@ -1,6 +1,7 @@
 // Dinero: Mi Cartera completa dentro del planner. Vive en su propio shadow root y usa los mismos datos (users/{uid}/items).
+import * as avisos from "./avisos.js";
 const SDK="https://www.gstatic.com/firebasejs/10.12.2/";
-let FB=null, FB_ST=null;
+let FB=null, FB_ST=null, FB_P=null;
 const host=document.getElementById("dinero");
 const root=host.attachShadow({mode:"open"});
 root.innerHTML=`<link rel="stylesheet" href="dinero.css">
@@ -94,17 +95,18 @@ const onGithub=()=>location.hostname.endsWith("github.io");
 export function stop(){ if(unsubData){ unsubData(); unsubData=null; } clearTimeout(remTimer); lastRemJson=""; closeDialog(); killCharts(); S.items=new Map(); S.loaded=false; S.mode="init"; S.uid=null; S.user=null; $("#app").innerHTML=""; }
 export function start(fb,user,cb){
   stop(); onChange=cb||(()=>{});
-  FB={auth:fb.auth,db:fb.db,...fb.U,...fb.F};
+  FB_P=fb; FB={auth:fb.auth,db:fb.db,...fb.U,...fb.F};
   if(!storageOff&&!FB_ST) import(SDK+"firebase-storage.js").then(m=>{ FB_ST=m; FB_ST.inst=m.getStorage(fb.auth.app); }).catch(()=>{});
   const banner=$("#banner"); banner.hidden=true;
   S.mode="fb"; S.uid=user.uid; S.user=user; scheduleRender();
   const timer=setTimeout(()=>{ if(!S.loaded){ banner.hidden=false; banner.textContent="Todavía no se pueden cargar tus datos. Revisa tu conexión; se mostrarán en cuanto respondan."; } },10000);
-  const off=FB.onSnapshot(FB.collection(FB.db,"users",user.uid,"items"), snap=>{
+  const off=FB.onSnapshot(FB.collection(FB.db,"users",user.uid,"items"), {includeMetadataChanges:true}, snap=>{
     // Una respuesta vacía de la memoria del dispositivo no cuenta: espera a lo que diga el servidor.
     if(snap.empty&&snap.metadata.fromCache&&!S.loaded&&navigator.onLine) return;
     clearTimeout(timer);
     if(navigator.onLine) banner.hidden=true;
     else { banner.hidden=false; banner.textContent="Sin conexión: los cambios se guardan y se suben al volver el internet."; }
+    if(S.loaded&&!snap.docChanges().length) return;
     S.items=new Map(snap.docs.map(d=>[d.id,{...d.data(),id:d.id}])); S.loaded=true; scheduleRender();
   }, err=>{
     clearTimeout(timer); console.error(err);
@@ -1258,27 +1260,11 @@ async function syncReminders(){
     await FB.setDoc(FB.doc(FB.db,"users",S.uid,"items","reminders"),{kind:"reminders",list,tz:"America/Mexico_City",updatedAt:Date.now()});
   }catch(e){ console.error(e); }
 }
-// clave pública de notificaciones web (Firebase → Cloud Messaging → Web Push)
-const VAPID_KEY="BBAeJ9V9CTbcTl3AYxrgkdhqwP3SM7l55cJ-TdnDuH2WG11sF5ROXub4S5ZGS7Ys59P5e-ZbdM8_HqGssgGNYBQ";
-function hashStr(x){ let h=0; for(let i=0;i<x.length;i++){ h=(h*31+x.charCodeAt(i))|0; } return (h>>>0).toString(36); }
 async function enablePush(){
-  if(S.mode!=="fb"){ toast("Primero inicia sesión con Google"); return; }
-  if(!VAPID_KEY){ toast("Falta configurar la clave de notificaciones"); return enableNotifications(); }
-  if(!("Notification" in window)||!("serviceWorker" in navigator)){ toast(/iPhone|iPad/.test(navigator.userAgent)?"En iPhone primero agrega la app a tu pantalla de inicio y ábrela desde ahí":"Este navegador no permite notificaciones"); return; }
-  try{
-    const M=await import(SDK+"firebase-messaging.js"); const ok=await M.isSupported(); if(!ok){ toast("Este navegador no permite notificaciones con la app cerrada"); return enableNotifications(); }
-    const perm=await Notification.requestPermission(); if(perm!=="granted"){ toast("No se activaron las notificaciones"); return; }
-    const reg=await navigator.serviceWorker.register("sw.js"); swReg=reg; await navigator.serviceWorker.ready;
-    const token=await M.getToken(M.getMessaging(FB.auth.app),{vapidKey:VAPID_KEY,serviceWorkerRegistration:reg});
-    if(!token){ toast("No se pudo registrar este dispositivo"); return; }
-    await FB.setDoc(FB.doc(FB.db,"users",S.uid,"items","push-"+hashStr(token)),{kind:"pushtoken",app:"planner",token,device:(navigator.userAgent||"").slice(0,140),createdAt:Date.now()});
-    try{ localStorage.setItem("mc-push",token); }catch(e){}
-    lastRemJson=""; setTimeout(syncReminders,1500);
-    toast("¡Listo! Te llegarán notificaciones aunque la app esté cerrada");
-    if($("#dlg").open) openAlerts();
-  }catch(e){ console.error(e); toast("No se pudieron activar: "+(e.code||e.message||"error")); }
+  try{ await avisos.activar(FB_P,S.uid); lastRemJson=""; setTimeout(syncReminders,1500); toast("¡Listo! Te llegarán los avisos de Dinero y Agenda aunque la app esté cerrada"); if($("#dlg").open) openAlerts(); }
+  catch(e){ console.error(e); toast(e&&e.code?"No se pudieron activar: "+e.code:(e&&e.message)||"No se pudieron activar"); }
 }
-function pushOnThisDevice(){ try{ const t=localStorage.getItem("mc-push"); return !!t&&all("pushtoken").some(x=>x.token===t); }catch(e){ return false; } }
+function pushOnThisDevice(){ const t=avisos.token(); return !!t&&all("pushtoken").some(x=>x.token===t); }
 async function testNotification(){
   try{ const reg=swReg||await navigator.serviceWorker.register("sw.js"); await reg.showNotification("Life Planner",{body:"Así se verán tus recordatorios.",icon:"icon-192.png"}); }catch(e){ toast("No se pudo mostrar la prueba"); }
 }
