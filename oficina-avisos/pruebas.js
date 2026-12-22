@@ -264,6 +264,9 @@ const at = (iso, hhmm, tz = TZ) => L.toMs(iso, L.toMin(hhmm), tz);
     ok(L.pruebaPendiente({ pruebaPedida: n - 60000 }, n), "prueba pedida y sin mandar: se manda");
     ok(!L.pruebaPendiente({ pruebaPedida: n - 60000, pruebaEnviada: n - 30000 }, n), "prueba ya mandada: no se repite");
     ok(L.pruebaPendiente({ pruebaPedida: n - 60000, pruebaEnviada: n - 3600000 }, n), "prueba nueva después de otra: se manda");
+    const sp = (id, members, createdAt) => ({ id, data: () => ({ members, createdAt }) });
+    ok(L.bestSpace([sp("a-sola", ["yo"], 5), sp("b-pareja", ["yo", "ella"], 9)]).id === "b-pareja", "pareja: gana el espacio de dos aunque sea más nuevo");
+    ok(L.bestSpace([sp("x", ["yo", "ella"], 9), sp("y", ["yo", "ella"], 3)]).id === "y" && L.bestSpace([sp("s", ["yo"], 1)]).id === "s", "pareja: entre iguales, el más viejo");
     ok(!L.pruebaPendiente({ pruebaPedida: n - 2 * 86400000 }, n) && !L.pruebaPendiente({}, n) && !L.pruebaPendiente(null, n), "prueba vieja o sin pedir: nada");
   }
 

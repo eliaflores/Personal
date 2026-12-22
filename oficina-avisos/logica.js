@@ -241,6 +241,11 @@ function phaseReminders(e, nowMs, { tz = DEFAULT_TZ, sent = {}, dayMin = 8 * 60 
 }
 module.exports.phaseReminders = phaseReminders;
 
+// De los espacios de Nuestros Planes de alguien, el bueno: el de dos personas y, si hay varios, el más viejo
+// (por si se creó otro de una sola persona por error). docs = documentos de Firestore (con .data()).
+const bestSpace = (docs) => docs.slice().sort((a, b) => ((b.data().members || []).length - (a.data().members || []).length) || ((a.data().createdAt || 0) - (b.data().createdAt || 0)))[0];
+module.exports.bestSpace = bestSpace;
+
 // Aviso de prueba: la app guarda cuándo se pidió (pruebaPedida) y el robot lo manda una sola vez, si se pidió hace menos de un día.
 const pruebaPendiente = (est, nowMs) => {
   const e = est || {}, pedida = Number(e.pruebaPedida) || 0;

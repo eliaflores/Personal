@@ -485,7 +485,7 @@ input[type="date"]::-webkit-date-and-time-value, input[type="time"]::-webkit-dat
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getMessaging, getToken, isSupported as messagingSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
-import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, onSnapshot, query, where, limit, getDocs, arrayUnion, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { initializeFirestore, persistentLocalCache, persistentMultipleTabManager, collection, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc, onSnapshot, query, where, limit, getDocs, getDocsFromServer, arrayUnion, deleteField } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 // Mismo proyecto de Firebase que Mi Cartera y Regalos, pero datos aparte en la colección "planes".
 const firebaseConfig = {
@@ -849,6 +849,9 @@ function renderCreate() {
   $("#create").addEventListener("click", async ev => {
     const b = ev.currentTarget; b.disabled = true;
     try {
+      // Antes de crear uno nuevo, revisa con el servidor que de verdad no tengas ya un espacio (así no quedan dos).
+      const ya = await getDocsFromServer(query(collection(fdb, "planes"), where("members", "array-contains", me()), limit(10)));
+      if (!ya.empty) { toast("Ya tenías tu espacio, te llevo ahí"); return openCouple(bestSpace(ya.docs).id); }
       const ref = doc(collection(fdb, "planes"));
       await setDoc(ref, { members: [me()], names: { [me()]: firstName(S.user) }, photos: S.user.photoURL ? { [me()]: S.user.photoURL } : {}, createdAt: Date.now() });
       openCouple(ref.id);
@@ -1836,6 +1839,7 @@ async function syncProfile() {
   if (S.user.photoURL && (mine === undefined || (/^https:/.test(mine || "") && mine !== S.user.photoURL))) want["photos." + me()] = S.user.photoURL;
   if (Object.keys(want).length) try { await updateDoc(doc(fdb, "planes", S.cid), want); } catch (e) { console.warn(e); }
 }
+const bestSpace = docs => docs.slice().sort((a, b) => ((b.data().members || []).length - (a.data().members || []).length) || ((a.data().createdAt || 0) - (b.data().createdAt || 0)))[0];
 async function findCouple() {
   S.error = "";
   try {
@@ -1851,8 +1855,12 @@ async function findCouple() {
       }
       return openCouple(joinId);
     }
-    const res = await getDocs(query(collection(fdb, "planes"), where("members", "array-contains", me()), limit(1)));
-    if (!res.empty) return openCouple(res.docs[0].id);
+    // Busca tus espacios. Si la respuesta sale de la memoria del cel (sin internet), la confirma con el servidor: así no
+    // sale "Crear nuestro espacio" cuando ya tienes uno. Si hubiera más de uno, se queda con el de dos personas.
+    const q = query(collection(fdb, "planes"), where("members", "array-contains", me()), limit(10));
+    let res = await getDocs(q);
+    if (res.empty || res.metadata.fromCache) { try { res = await getDocsFromServer(q); } catch (e) { if (res.empty) throw e; } }
+    if (!res.empty) return openCouple(bestSpace(res.docs).id);
     S.loaded = true; S.couple = null; render();
   } catch (e) {
     console.error(e);

@@ -187,6 +187,8 @@ const S = {
 let fb = null, unsubs = [], pendingOpen = null;
 
 const spaceOf = (x) => (x && x.space === "personal" ? "personal" : "trabajo");
+// De los espacios de Nuestros Planes donde estás, el bueno: el de dos personas y, si hay varios, el más viejo.
+const bestSpace = (docs) => docs.slice().sort((a, b) => ((b.data().members || []).length - (a.data().members || []).length) || ((a.data().createdAt || 0) - (b.data().createdAt || 0)))[0];
 function partnerName() {
   const c = S.couple;
   if (!c) return CATS.pareja.l;
@@ -364,14 +366,24 @@ function listen() {
   // Avisos: dónde están activados y cuándo revisó el robot por última vez (se ve en Ajustes).
   unsubs.push(F.onSnapshot(colRef("avisos"), (q) => { S.pushDevs = q.docs.map((d) => ({ id: d.id, ...d.data() })); schedule(); }, () => {}));
   unsubs.push(F.onSnapshot(docRef("estado", "avisos"), (d) => { S.robot = d.exists() ? d.data() : {}; schedule(); }, () => {}));
-  // Calendario de pareja: el espacio de Nuestros Planes donde estás.
-  F.getDocs(F.query(F.collection(db, "planes"), F.where("members", "array-contains", me()), F.limit(1))).then((q) => {
-    if (q.empty) { S.parejaState = "sin"; schedule(); return; }
-    const d = q.docs[0];
+  // Calendario de pareja: el espacio de Nuestros Planes donde estás. Si por error hay más de uno (por ejemplo, uno que
+  // se creó sola cuando Planes abrió sin internet), se queda con el de dos personas. Se escucha en vivo, así que una
+  // respuesta vacía que sale de la memoria del cel no cuenta: espera a lo que diga el servidor.
+  let parSub = null;
+  unsubs.push(() => parSub && parSub.off());
+  unsubs.push(F.onSnapshot(F.query(F.collection(db, "planes"), F.where("members", "array-contains", me()), F.limit(10)), (q) => {
+    if (q.empty) {
+      if (q.metadata && q.metadata.fromCache) return;
+      if (parSub) { parSub.off(); parSub = null; }
+      Object.assign(S, { couple: null, pareja: [], parejaState: "sin" }); schedule(); return;
+    }
+    const d = bestSpace(q.docs);
     S.couple = { id: d.id, ...d.data() };
-    unsubs.push(F.onSnapshot(F.collection(db, "planes", d.id, "eventos"), (qs) => { S.pareja = qs.docs.map((x) => ({ id: x.id, ...x.data() })); S.parejaState = "ok"; schedule(); },
-      (e) => { console.warn(e); S.parejaState = "error"; schedule(); }));
-  }).catch((e) => { console.warn(e); S.parejaState = "error"; schedule(); });
+    if (parSub && parSub.id === d.id) { schedule(); return; }
+    if (parSub) parSub.off();
+    parSub = { id: d.id, off: F.onSnapshot(F.collection(db, "planes", d.id, "eventos"), (qs) => { S.pareja = qs.docs.map((x) => ({ id: x.id, ...x.data() })); S.parejaState = "ok"; schedule(); },
+      (e) => { console.warn(e); S.parejaState = "error"; schedule(); }) };
+  }, (e) => { console.warn(e); S.parejaState = "error"; schedule(); }));
 }
 function newProfile() {
   return { name: firstName(S.user?.displayName), tz: deviceTz(), areas: DEFAULT_AREAS, cals: [], notion: { db: "", on: false }, feed: { on: false },
