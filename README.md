@@ -12,7 +12,7 @@ Se está armando por pasos. Mi Cartera y Mi Agenda siguen funcionando igual y **
 1. Base: planner con Google, base de datos y menú para el celular. **Listo.**
 2. Dinero: Mi Cartera completa ([`planner/dinero.js`](planner/dinero.js)), sobre los mismos datos (`users/{uid}/items`): lo que cambies en una sale en la otra. **Listo.**
 3. Agenda: Mi Agenda completa ([`planner/agenda.js`](planner/agenda.js)), sobre los mismos datos (`oficina/{uid}` y el calendario de pareja). Los avisos de Dinero y Agenda se activan una sola vez por dispositivo ([`planner/avisos.js`](planner/avisos.js)) y abren el planner. **Listo.**
-4. Inicio con todo junto y repaso en el celular.
+4. Inicio con todo junto (tu día, lo que viene, dinero, hábitos, comidas, viaje y metas) y repaso en el celular. **Listo.**
 5. Retirar las apps viejas.
 
 ## Mi Cartera

@@ -1418,13 +1418,21 @@ export function add() { if (!S.prof) return; const t = TABS.find((x) => x.k === 
 // Atajos: actividad | pendiente (trabajo) | personal | cumple
 export function nuevo(q) { if (q === "actividad") openEvent(); else if (q === "cumple") openCumple(); else openTodo(null, { space: q === "personal" ? "personal" : "trabajo" }); }
 export const listo = () => !!S.prof && S.leido.size >= 3;
-// Lo de hoy, para Inicio del planner.
-export function hoy() {
-  if (S.error) return { error: true };
-  if (!listo()) return null;
-  const t = todayISO(), abiertos = S.todos.filter((x) => !x.done);
-  return { items: dayItems(t, { cats: new Set(CAT_KEYS), extras: new Set(["todo", "cumple"]) }).map((x) => ({ title: x.title, when: x.allDay ? "" : fTime(x.time), color: x.color, done: !!x.done, cancel: !!x.cancel, info: x.kind === "fase" ? `Fase de ${x.parent}` : x.kind === "todo" ? "Pendiente" : x.kind === "cumple" ? "" : catLabel(x.cat), href: x.kind === "ev" || x.kind === "fase" ? `#agenda-evento/${x.src === "pareja" ? "pareja-" : ""}${x.id}` : x.kind === "todo" ? `#agenda-pendiente/${x.id}` : x.kind === "cumple" ? "#agenda-cumples" : "#agenda" })),
-    abiertos: abiertos.length, vencidos: abiertos.filter((x) => x.due && x.due < t).length };
+// Para Inicio del planner: lo de un día. "marca" dice cómo palomearlo desde allá (sin marca: no lleva palomita).
+export function dia(iso) {
+  return dayItems(iso, { cats: new Set(CAT_KEYS), extras: new Set(["todo", "cumple"]) }).map((x) => ({
+    title: x.title, time: x.allDay ? "" : x.time, color: x.color, done: !!x.done, cancel: !!x.cancel, kind: x.kind,
+    diario: x.repeat === "diario" || x.repeat === "laborables", sigue: !!(x.span && x.span.s < iso), hasta: x.span ? x.span.e : "",
+    info: x.kind === "fase" ? `Fase de ${x.parent}` : x.kind === "todo" ? "Pendiente" : x.kind === "cumple" ? "" : catLabel(x.cat),
+    marca: x.cancel || (x.kind === "ev" && x.info) ? null : x.kind === "ev" ? ["ev", x.src, x.id, x.occ] : x.kind === "fase" ? ["fase", x.src, x.id, x.fid] : x.kind === "todo" ? ["todo", x.id] : null,
+    href: x.kind === "ev" || x.kind === "fase" ? `#agenda-evento/${x.src === "pareja" ? "pareja-" : ""}${x.id}` : x.kind === "todo" ? `#agenda-pendiente/${x.id}` : x.kind === "cumple" ? "#agenda-cumples" : "#agenda" }));
 }
+// Pendientes abiertos: cuántos hay y cuáles ya se vencieron.
+export function pendientes() {
+  const t = todayISO(), ab = S.todos.filter((x) => !x.done);
+  return { abiertos: ab.length, vencidos: ab.filter((x) => x.due && x.due < t).sort((a, b) => a.due.localeCompare(b.due)).map((x) => ({ title: x.t, due: x.due, color: catColor(spaceOf(x)), marca: ["todo", x.id], href: `#agenda-pendiente/${x.id}` })) };
+}
+export const fallo = () => !!S.error;
+export function marcar([k, a, b, c]) { if (k === "ev") toggleEvDone(a, b, c); else if (k === "fase") toggleFase(a, b, c, { reopen: false }); else toggleTodo(a); }
 // "Hace 5 min", la hora actual y el día se actualizan solos.
 setInterval(() => { const a = SR.activeElement; if (S.user && !$("#sheetBg") && !(a && a.tagName === "INPUT")) render(); }, 60000);

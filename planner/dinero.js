@@ -124,6 +124,17 @@ export function summary(){
     next:nx?{name:nx.card.name,date:fDateS(ds(nx.nextPay)),amount:nx.payTotal,days:daysBetween(today(),nx.nextPay)}:null,
     alerts:buildAlerts().filter(a=>a.lvl==="high"||a.lvl==="mid"||a.lvl==="warn").length};
 }
+// Pagos de los próximos días: tarjetas, fijos, créditos y suscripciones (los vencidos salen con su fecha).
+export function pagos(days){
+  if(!S.loaded) return [];
+  resetCaches();
+  const t=today(), end=addDays(t,days), out=[], add=(d,name,amount,to)=>{ if(d&&d<=end&&amount>0.009) out.push({date:ds(d),name,amount,href:"#dinero-"+to}); };
+  all("card").filter(c=>c.type==="credito").map(cardState).forEach(c=>add(c.nextPay,c.card.name,c.payTotal,"tarjetas"));
+  all("flow").filter(f=>f.type==="fijo"&&f.active!==false).forEach(f=>occurrences(f,t,end).forEach(o=>add(o.date,f.name,+o.amount||0,"plan")));
+  all("loan").forEach(l=>{ const n=loanState(l).next; if(n) add(n.date,l.name,n.amt,"creditos"); });
+  subsActive().forEach(s=>subOcc(s,t,end).forEach(o=>{ if(!(ds(o.date)===todayS()&&(s.lastGenerated||"")>=todayS())) add(o.date,s.name,+s.amount||0,"gastos"); }));
+  return out.sort((a,b)=>a.date.localeCompare(b.date));
+}
 export function newExpense(){ if(S.loaded) expForm(); }
 
 /* ================= fotos ================= */

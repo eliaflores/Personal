@@ -68,7 +68,7 @@ function listen(){
 }
 
 /* ---------- utilidades UI ---------- */
-function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),2400)}
+function toast(t,undo){$$(".toast").forEach(x=>x.remove());const e=document.createElement("div");e.className="toast";e.setAttribute("role","status");e.textContent=t;if(undo){const b=document.createElement("button");b.type="button";b.textContent="Deshacer";b.onclick=()=>{e.remove();undo()};e.append(b)}document.body.append(e);setTimeout(()=>e.remove(),undo?6000:2400)}
 const dlg=$("#dlg"),dlgF=$("#dlgF");
 function openDlg(html,onSave,onDel){
   dlgF.innerHTML=html+`<div class="spread" style="margin-top:4px"><div>${onDel?'<button class="btn danger" value="del" type="button" id="dDel">Borrar</button>':""}</div><div class="row"><button class="btn" type="button" id="dX">Cancelar</button><button class="btn pri" type="submit">Guardar</button></div></div>`;
@@ -80,11 +80,12 @@ function openDlg(html,onSave,onDel){
 const opt=(arr,v)=>arr.map(a=>{const[val,l]=Array.isArray(a)?a:[a,a];return`<option value="${esc(val)}"${String(val)===String(v)?" selected":""}>${esc(l)}</option>`}).join("");
 
 /* ---------- navegación ---------- */
+const CEL=matchMedia("(max-width:860px)");CEL.addEventListener("change",()=>render(true));
 const VIEWS=["inicio","plan","agenda","habitos","metas","tu-ano","dinero","retos","comidas","viajes"];
 let view="inicio",pending=false;
 const st={chSel:"all",mealOff:0,trip:null,weekOff:0,habOff:0,month:ds(today()).slice(0,7),area:null,planMode:"semana",monthOff:0,selDay:ds(today())};
 try{const pm=localStorage.getItem("lp-planmode");if(pm==="mes"||pm==="semana")st.planMode=pm}catch(e){}
-function route(){agenda.leave();const h=location.hash.slice(1);view=/^dinero(-|$)/.test(h)?"dinero":/^agenda(-|$)/.test(h)?"agenda":VIEWS.includes(h)?h:"inicio";$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("#tbMore").classList.toggle("on",!["inicio","plan","dinero"].includes(view));if($("#more").open)$("#more").close();render(true);window.scrollTo(0,0)}
+function route(){agenda.leave();const h=location.hash.slice(1);view=/^dinero(-|$)/.test(h)?"dinero":/^agenda(-|$)/.test(h)?"agenda":VIEWS.includes(h)?h:"inicio";$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v===view));$("#tbMore").classList.toggle("on",!["inicio","agenda","dinero"].includes(view));$("#main").dataset.view=view;["#more","#nuevo"].forEach(x=>{if($(x).open)$(x).close()});render(true);window.scrollTo(0,0)}
 window.addEventListener("hashchange",route);
 
 function render(force){
@@ -110,8 +111,10 @@ function taskDlg(t){
   openDlg(`<h2>${t.id?"Editar tarea":"Nueva tarea"}</h2>
   <label>Tarea<input name="text" required value="${esc(t.text)}"></label>
   <div class="fg"><label>Día (vacío = bandeja)<input type="date" name="date" value="${esc(t.date)}"></label><label>Hora<input type="time" name="time" value="${esc(t.time)}"></label></div>
+  <div class="row">${[["Hoy",0],["Mañana",1],["En una semana",7]].map(([l,n])=>`<button class="btn sm" type="button" data-qd="${ds(addD(today(),n))}">${l}</button>`).join("")}<button class="btn sm" type="button" data-qd="">Bandeja</button></div>
   <label>Color<select name="color">${opt([[0,"Neutro"],[1,"Azul · trabajo"],[2,"Verde · salud"],[3,"Rosa · personas"],[4,"Amarillo · dinero"]],t.color)}</select></label>`,
   f=>{put({...t,text:f.text.trim(),date:f.date,time:f.time,color:+f.color})}, t.id?()=>del(t.id):null);
+  $$("[data-qd]",dlgF).forEach(b=>b.onclick=()=>{dlgF.elements.date.value=b.dataset.qd});
 }
 const taskCard=t=>`<div class="task c${+t.color||0}${t.done?" done":""}" draggable="true" data-id="${esc(t.id)}"><button class="tick${t.done?" on":""}" data-tg="${esc(t.id)}" aria-label="Completar">${t.done?"✓":""}</button><span class="tx" data-ed="${esc(t.id)}">${t.time?`<span class="t">${esc(t.time)}</span>`:""}${esc(t.text)}</span></div>`;
 const sortT=(a,b)=>(a.time||"99").localeCompare(b.time||"99")||(a.createdAt||0)-(b.createdAt||0);
@@ -120,21 +123,55 @@ function bindTasks(root){
   $$("[data-ed]",root).forEach(b=>b.onclick=()=>taskDlg(get(b.dataset.ed)));
 }
 
-/* ---------- INICIO ---------- */
+/* ---------- INICIO: todo lo de hoy y lo que viene, de todas las secciones ---------- */
+const h12=t=>{if(!t)return"";const[h,m]=t.split(":").map(Number);return`${h%12||12}:${String(m).padStart(2,"0")} ${h<12?"am":"pm"}`};
+// Un renglón: palomita (o cuadrito de color), título, detalle y hora o monto.
+const fila=x=>`<div class="it${x.done||x.cancel?" off":""}">${x.marca?`<button class="tick${x.done?" on":""}" data-mk="${esc(JSON.stringify(x.marca))}" aria-label="${x.done?"Quitar palomita":"Marcar como hecho"}: ${esc(x.title)}">${x.done?"✓":""}</button>`:`<i class="sq"></i>`}<a class="m" href="${esc(x.href)}"${x.task?` data-ed="${esc(x.task)}"`:""}><span class="tt">${x.color?`<i style="background:${esc(x.color)}"></i>`:""}${esc(x.title)}</span>${x.info||x.cancel?`<span class="mut sm${x.late?" late":""}">${x.cancel?"Cancelada":esc(x.info)}</span>`:""}</a><span class="mut sm num">${esc(x.right??h12(x.time))}</span></div>`;
+const deTarea=t=>({title:t.text,time:t.time,done:t.done,marca:["task",t.id],task:t.id,href:"#plan",info:"Tarea",orden:t.createdAt||0});
+const dePago=p=>({title:"Pagar "+p.name,right:money(p.amount),href:p.href,color:"var(--warn)",info:"Dinero"});
+function delDia(k){
+  const ag=agenda.listo()?agenda.dia(k):[],tk=all("task").filter(x=>x.date===k).sort(sortT).map(deTarea);
+  return[...ag,...tk].sort((a,b)=>(a.time||"").localeCompare(b.time||""));
+}
+const cargando=()=>!agenda.listo()&&!agenda.fallo();
+function hoyHtml(){
+  const t=ds(today()),p=agenda.pendientes(),pg=dinero.pagos(0).map(x=>({...dePago(x),...(x.date<t?{info:"Venció el "+fShort(x.date),late:true}:{})}));
+  const late=[...p.vencidos.map(x=>({...x,info:"Venció el "+fShort(x.due),late:true,k:x.due})),...all("task").filter(x=>x.date&&x.date<t&&!x.done).map(x=>({...deTarea(x),time:"",info:"Quedó del "+fShort(x.date),late:true,k:x.date}))].sort((a,b)=>a.k.localeCompare(b.k));
+  const rows=[...late.slice(0,4),...pg,...delDia(t)],inbox=all("task").filter(x=>!x.date&&!x.done).length;
+  return `${agenda.fallo()?'<div class="empty">No se pudo cargar tu agenda. <a href="#agenda">Ver qué pasó</a></div>':""}${rows.length?`<div class="list dia">${rows.map(fila).join("")}</div>`:`<div class="empty">${cargando()?"Cargando…":"Nada para hoy."}</div>`}<p class="pie">${[late.length>4?`<a href="#agenda-pendientes">${late.length-4} atrasados más</a>`:"",p.abiertos?`<a href="#agenda-pendientes">${p.abiertos===1?"1 pendiente abierto":p.abiertos+" pendientes abiertos"}</a>`:"",inbox?`<a href="#plan">${inbox===1?"1 idea":inbox+" ideas"} en la bandeja</a>`:""].filter(Boolean).join("")}</p>`;
+}
+// Los siguientes 7 días. Primero viajes y pagos. Lo que se repite diario no sale, y lo que dura varios días sale solo cuando empieza.
+function vieneHtml(){
+  const t=today(),pg=dinero.pagos(7);
+  const out=[...Array(7)].map((_,i)=>{
+    const d=addD(t,i+1),k=ds(d);
+    const rows=[...all("trip").filter(x=>x.start===k).map(x=>({title:"Viaje: "+x.name,href:"#viajes",color:"var(--blueb)",info:x.place})),...pg.filter(x=>x.date===k).map(dePago),...delDia(k).filter(x=>!x.diario&&!x.sigue&&!x.done&&!x.cancel).map(x=>({...x,marca:null,color:x.color||"var(--mut)",info:x.hasta>k?"Hasta el "+fShort(x.hasta):x.info}))];
+    const ver=rows.slice(0,rows.length>4?3:4),mas=rows.length-ver.length;
+    return ver.length?`<div class="vd"><p><b>${i?DIAL[d.getDay()]:"mañana"}</b> ${d.getDate()}</p><div class="list dia">${ver.map(fila).join("")}</div>${mas?`<p class="pie"><a href="#agenda">y ${mas} más</a></p>`:""}</div>`:"";
+  }).join("");
+  return (out||`<div class="empty">${cargando()?"Cargando…":"Nada en los siguientes 7 días."}</div>`);
+}
+const panel=(t,h,html)=>`<section class="panel"><div class="spread"><p class="lbl" style="margin:0">${t}</p>${h?`<a class="abrir" href="#${h}">Abrir</a>`:""}</div>${html}</section>`;
+function rutinaHtml(){
+  const t=ds(today()),hs=all("habit").sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)),cs=all("challenge").filter(c=>chOn(c,t));
+  return `<div class="list dia">${hs.map(h=>{const on=!!(h.days||{})[t],n=streak(h);return`<div class="it${on?" off":""}"><button class="tick${on?" on":""}" data-hab="${esc(h.id)}" aria-label="Marcar ${esc(h.name)}">${on?"✓":""}</button><a class="m" href="#habitos"><span class="tt">${esc(h.name)}</span></a><span class="mut sm">${n>1?n+" días seguidos":""}</span></div>`}).join("")}${cs.map(c=>chItems(c,t).map((it,i)=>{const on=chDone(c,t).includes(i);return`<div class="it${on?" off":""}"><button class="tick${on?" on":""}" data-ct="${esc(c.id)}" data-k="${t}" data-i="${i}" aria-label="Marcar ${esc(it)}">${on?"✓":""}</button><a class="m" href="#retos"><span class="tt">${esc(it)}</span><span class="mut sm">${esc(c.name)}, día ${chIdx(c,t)+1} de ${c.len}</span></a></div>`}).join("")).join("")}</div>`;
+}
 function vInicio(){
-  const t=ds(today()),d=today();
-  const tasks=all("task").filter(x=>x.date===t).sort(sortT);
-  const inbox=all("task").filter(x=>!x.date&&!x.done).length;
-  const habits=all("habit").sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
-  const goals=all("goal").slice(0,3);
-  return `<div class="head"><div><h1>Hoy, ${DIAL[d.getDay()]} ${d.getDate()}</h1><p>${MES[d.getMonth()]} ${d.getFullYear()} · ${tasks.filter(x=>!x.done).length} pendientes hoy${inbox?` · ${inbox} en la bandeja`:""}</p></div><button class="btn pri" id="addT">＋ Tarea</button></div>
-  <div class="grid g2">
-   <section class="panel"><p class="lbl">Hoy</p><div style="display:flex;flex-direction:column;gap:6px">${tasks.map(taskCard).join("")||`<div class="empty">Nada para hoy. Agrega una tarea o pásala desde la bandeja.</div>`}</div></section>
-   <section class="panel"><p class="lbl">Hábitos de hoy</p>${habits.length?`<div class="list">${habits.map(h=>`<div class="it"><button class="tick${h.days&&h.days[t]?" on":""}" data-hab="${esc(h.id)}" aria-label="Marcar">${h.days&&h.days[t]?"✓":""}</button><div class="m">${esc(h.name)}</div><span class="chip o">${streak(h)} días seguidos</span></div>`).join("")}</div>`:`<div class="empty">Todavía no tienes hábitos. <a href="#habitos">Crear uno</a></div>`}</section>
-   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Dinero</p><a class="btn sm" href="#dinero">Abrir</a></div>${aparte(dineroHtml)}</section>
-   <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Agenda</p><a class="btn sm" href="#agenda">Abrir</a></div>${aparte(agendaHtml)}</section>
-   <section class="panel"><p class="lbl">Metas</p>${goals.length?goals.map(g=>`<div style="margin-bottom:14px"><div class="spread sm"><b>${esc(g.title)}</b><span class="num">${gPct(g)}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${gPct(g)}%"></i></div></div>`).join(""):`<div class="empty">Sin metas aún. <a href="#metas">Agregar una</a></div>`}</section>
-  </div>`;
+  const d=today(),t=ds(d);
+  const trip=all("trip").filter(x=>x.end>=t).sort((a,b)=>a.start.localeCompare(b.start))[0],goals=all("goal").sort((a,b)=>(a.due||"9").localeCompare(b.due||"9")).slice(0,3);
+  const meals=SLOTS.map(([s,l])=>[l,get("meal-"+t+"-"+s)]).filter(x=>x[1]),groc=all("groc").filter(g=>!g.done).length;
+  const rut=all("habit").length||all("challenge").some(c=>chOn(c,t));
+  const dl=trip&&Math.round((pd(trip.start)-d)/864e5);
+  const nuevo=[[all("habit").length,"habitos","Hábitos"],[all("challenge").length,"retos","Retos"],[all("meal").length+all("recipe").length+all("groc").length,"comidas","Comidas"],[all("trip").length,"viajes","Viajes"],[all("goal").length,"metas","Metas"]].filter(x=>!x[0]);
+  return `<div class="head"><div><h1>Hoy, ${DIAL[d.getDay()]} ${d.getDate()}</h1><p>${MES[d.getMonth()]} ${d.getFullYear()}</p></div><button class="btn pri solo-pc" id="addT">＋ Agregar</button></div>
+  <div class="ini"><div>${panel("Tu día","agenda",aparte(hoyHtml))}${panel("Lo que viene","",aparte(vieneHtml))}</div><div>
+   ${panel("Dinero","dinero",aparte(dineroHtml))}
+   ${rut?panel("Hábitos y retos","habitos",aparte(rutinaHtml)):""}
+   ${meals.length||groc?panel("Comidas","comidas",`<div class="list dia">${meals.map(([l,m])=>`<div class="it"><a class="m" href="#comidas"><span class="tt">${esc(m.name)}</span></a><span class="mut sm">${l}</span></div>`).join("")}</div>${groc?`<p class="pie"><a href="#comidas">${groc===1?"1 cosa":groc+" cosas"} por comprar</a></p>`:""}`):""}
+   ${trip?panel("Viaje","viajes",`<a class="viaje" href="#viajes"><b>${esc(trip.name)}</b><span class="mut sm">${dl>1?`Faltan ${dl} días, sales el ${fShort(trip.start)}`:dl===1?"Sales mañana":dl===0?"Sales hoy":"Estás de viaje, regresas el "+fShort(trip.end)}</span></a>`):""}
+   ${goals.length?panel("Metas","metas",goals.map(g=>`<div style="margin-top:12px"><div class="spread sm"><b>${esc(g.title)}</b><span class="num">${gPct(g)}%</span></div><div class="bar" style="margin-top:6px"><i style="width:${gPct(g)}%"></i></div></div>`).join("")):""}
+   ${nuevo.length?`<p class="pie nuevo"><span class="mut">Sin usar todavía:</span>${nuevo.map(x=>`<a href="#${x[1]}">${x[2]}</a>`).join("")}</p>`:""}
+  </div></div>`;
 }
 
 /* ---------- DINERO: resumen para Inicio (la sección completa está en dinero.js) ---------- */
@@ -142,17 +179,11 @@ function dineroHtml(){
   const c=dinero.summary();if(!c)return'<div class="empty">Cargando…</div>';
   if(!c.has)return'<div class="empty">Registra tus tarjetas y gastos en <a href="#dinero">Dinero</a>.</div>';
   const n=c.next,when=n&&(n.days<0?"venció el "+n.date:n.days===0?"hoy":n.days===1?"mañana":n.date+", en "+n.days+" días");
-  return `<div class="big num" style="margin-top:12px">${money(c.month)}</div><p class="mut sm" style="margin:6px 0 12px">gastado este mes · deuda en tarjetas ${money(c.debt)}</p>${n?`<p class="sm" style="margin:0">Próximo pago: <b>${esc(n.name)}</b> · <b class="num">${money(n.amount)}</b> <span class="mut">(${when})</span></p>`:""}${c.alerts?`<p class="sm" style="margin:8px 0 0"><a href="#dinero">${c.alerts===1?"1 aviso por revisar":c.alerts+" avisos por revisar"}</a></p>`:""}`;
+  return `<div class="big num" style="margin-top:12px">${money(c.month)}</div><p class="mut sm" style="margin:6px 0 12px">gastado este mes, deuda en tarjetas ${money(c.debt)}</p>${n?`<p class="sm" style="margin:0">Próximo pago: <b>${esc(n.name)}</b> · <b class="num">${money(n.amount)}</b> <span class="mut">(${when})</span></p>`:""}${c.alerts?`<p class="sm" style="margin:8px 0 0"><a href="#dinero">${c.alerts===1?"1 aviso por revisar":c.alerts+" avisos por revisar"}</a></p>`:""}`;
 }
 
 // Si un dato dañado hace fallar el resumen de una sección, lo demás del planner sigue funcionando.
 const aparte=f=>{try{return f()}catch(e){console.warn(e);return'<div class="empty">No se pudo mostrar este resumen.</div>'}};
-/* ---------- AGENDA: lo de hoy para Inicio (la sección completa está en agenda.js) ---------- */
-function agendaHtml(){
-  const g=agenda.hoy();if(!g)return'<div class="empty">Cargando…</div>';
-  if(g.error)return'<div class="empty">No se pudo cargar tu agenda. <a href="#agenda">Ver qué pasó</a></div>';
-  return `${g.items.length?`<div class="list aglist">${g.items.map(x=>`<a class="it${x.done||x.cancel?" off":""}" href="${esc(x.href)}"><i style="background:${x.color}"></i><span class="m"><span class="tt">${esc(x.title)}</span>${x.info||x.cancel?`<span class="mut sm">${x.cancel?"Cancelada":esc(x.info)}</span>`:""}</span><span class="mut sm num">${esc(x.when)}</span></a>`).join("")}</div>`:'<div class="empty">Nada en tu agenda para hoy.</div>'}<p class="sm mut" style="margin:10px 0 0"><a href="#agenda-pendientes">${g.abiertos===1?"1 pendiente abierto":g.abiertos+" pendientes abiertos"}</a>${g.vencidos?` · <span style="color:var(--bad)">${g.vencidos===1?"1 vencido":g.vencidos+" vencidos"}</span>`:""}</p>`;
-}
 
 /* ---------- PLAN ---------- */
 const planSeg=()=>`<div class="seg" role="group" aria-label="Vista"><button data-pm="semana" class="${st.planMode==="semana"?"on":""}">Semana</button><button data-pm="mes" class="${st.planMode==="mes"?"on":""}">Mes</button></div>`;
@@ -177,13 +208,21 @@ function vPlan(){
   const tasks=all("task");
   const inbox=tasks.filter(x=>!x.date).sort(sortT);
   const days=[...Array(7)].map((_,i)=>addD(mon,i));
-  return `<div class="head"><div><h1>Plan</h1><p>Toda la semana en un lugar. Arrastra una tarea a otro día.</p></div>
+  return `<div class="head"><div><h1>Plan</h1><p>Toda la semana en un lugar. ${CEL.matches?"Toca una tarea para cambiarla de día.":"Arrastra una tarea a otro día."}</p></div>
   <div class="row"><button class="btn sm" id="wPrev" aria-label="Semana anterior">‹</button><b class="sm">${mon.getDate()} ${MES[mon.getMonth()].slice(0,3)} – ${sun.getDate()} ${MES[sun.getMonth()].slice(0,3)}</b><button class="btn sm" id="wNext" aria-label="Semana siguiente">›</button>${st.weekOff?'<button class="btn sm" id="wNow">Hoy</button>':""}${planSeg()}</div></div>
-  <div class="scroll" style="padding-bottom:6px"><div class="week">${days.map(d=>{const k=ds(d);const list=tasks.filter(x=>x.date===k).sort(sortT);return`<div class="day${k===t?" today":""}" data-day="${k}"><h4><span>${DIA[d.getDay()].toUpperCase()}</span><span>${d.getDate()}</span></h4>${list.map(taskCard).join("")}<button class="add" data-add="${k}">＋ Agregar</button></div>`}).join("")}</div></div>
+  <div class="scroll" style="padding-bottom:6px"><div class="week">${days.map(d=>{const k=ds(d);const list=tasks.filter(x=>x.date===k).sort(sortT);return`<div class="day${k===t?" today":k<t?" past":""}" data-day="${k}"><h4><span>${DIA[d.getDay()].toUpperCase()}</span><span>${d.getDate()}</span></h4>${list.map(taskCard).join("")}<button class="add" data-add="${k}">＋ Agregar</button></div>`}).join("")}</div></div>
   ${inboxPanel(inbox)}`;
 }
 const bind={};
-bind.inicio=()=>{bindTasks($("#view"));$("#addT").onclick=()=>taskDlg();$$("[data-hab]").forEach(b=>b.onclick=()=>toggleHab(b.dataset.hab,ds(today())))};
+bind.inicio=()=>{
+  $$("[data-ed]").forEach(b=>b.onclick=e=>{e.preventDefault();taskDlg(get(b.dataset.ed))});
+  $$("[data-mk]").forEach(b=>b.onclick=()=>{
+    const m=JSON.parse(b.dataset.mk),hacer=()=>{if(m[0]==="task"){const t=get(m[1]);if(t)put({...t,done:!t.done})}else agenda.marcar(m)};
+    const era=b.classList.contains("on");hacer();if(!era)toast("Hecho",hacer);
+  });
+  $$("[data-ct]").forEach(b=>b.onclick=()=>chToggle(b.dataset.ct,b.dataset.k,+b.dataset.i));
+  $("#addT").onclick=()=>$("#nuevo").showModal();$$("[data-hab]").forEach(b=>b.onclick=()=>toggleHab(b.dataset.hab,ds(today())));
+};
 bind.plan=()=>{
   const v=$("#view");bindTasks(v);
   const on=(id,f)=>{const e=$("#"+id);if(e)e.onclick=f};
@@ -211,13 +250,13 @@ function habDlg(h){
   f=>{put({...h,name:f.name.trim(),freq:f.freq,why:f.why.trim()})},h.id?()=>del(h.id):null);
 }
 function vHabitos(){
-  const end=addD(today(),st.habOff*30),start=addD(end,-29),t=ds(today());
-  const days=[...Array(30)].map((_,i)=>addD(start,i));
+  const n=CEL.matches?7:30,end=addD(today(),st.habOff*n),start=addD(end,1-n),t=ds(today());
+  const days=[...Array(n)].map((_,i)=>addD(start,i));
   const hs=all("habit").sort((a,b)=>(a.createdAt||0)-(b.createdAt||0));
   const wk=[...Array(6)].map((_,i)=>addD(monday(today()),-7*(5-i)));
   return `<div class="head"><div><h1>Hábitos</h1><p>Marca el día cuando lo hiciste. Un día sin marcar es solo un hueco.</p></div><button class="btn pri" id="addH">＋ Nuevo hábito</button></div>
   <div class="row" style="margin-bottom:10px"><button class="btn sm" id="hPrev" aria-label="Anteriores">‹</button><b class="sm">${start.getDate()} ${MES[start.getMonth()]} – ${end.getDate()} ${MES[end.getMonth()]}</b><button class="btn sm" id="hNext" aria-label="Siguientes"${st.habOff>=0?" disabled":""}>›</button></div>
-  <section class="panel">${hs.length?`<div class="scroll"><table class="hg"><thead><tr><th></th>${days.map(d=>`<th class="${ds(d)===t?"today":""}">${d.getDate()}</th>`).join("")}<th></th></tr></thead><tbody>${hs.map(h=>{const c=days.filter(d=>(h.days||{})[ds(d)]).length;return`<tr><td class="n" data-eh="${esc(h.id)}" title="Editar">${esc(h.name)}</td>${days.map(d=>{const k=ds(d),fut=d>today();return`<td><button class="cell${(h.days||{})[k]?" on":""}${fut?" fut":""}" ${fut?"disabled":""} data-h="${esc(h.id)}" data-k="${k}" aria-label="${esc(h.name)} ${k}"></button></td>`}).join("")}<td class="c">${c} días</td></tr>`}).join("")}</tbody></table></div>`:'<div class="empty">Crea tu primer hábito: agua, pasos, gym, leer antes de dormir…</div>'}</section>
+  <section class="panel">${hs.length?`<div class="scroll"><table class="hg"><thead><tr><th></th>${days.map(d=>`<th class="${ds(d)===t?"today":""}">${d.getDate()}</th>`).join("")}<th></th></tr></thead><tbody>${hs.map(h=>{const c=days.filter(d=>(h.days||{})[ds(d)]).length;return`<tr><td class="n" data-eh="${esc(h.id)}" title="Editar">${esc(h.name)}</td>${days.map(d=>{const k=ds(d),fut=d>today();return`<td><button class="cell${(h.days||{})[k]?" on":""}${fut?" fut":""}" ${fut?"disabled":""} data-h="${esc(h.id)}" data-k="${k}" data-n="${DIA[d.getDay()][0]} ${d.getDate()}" aria-label="${esc(h.name)} ${k}"></button></td>`}).join("")}<td class="c">${c} de ${n} días</td></tr>`}).join("")}</tbody></table></div>`:'<div class="empty">Crea tu primer hábito: agua, pasos, gym, leer antes de dormir…</div>'}</section>
   ${hs.length?`<p class="lbl" style="margin-top:26px">Cómo va · últimas 6 semanas</p><div class="grid g4">${hs.map(h=>{const counts=wk.map(w=>[...Array(7)].filter((_,i)=>(h.days||{})[ds(addD(w,i))]).length);return`<section class="panel"><h3 style="font-size:22px">${esc(h.name)}</h3><div class="row" style="margin:8px 0"><span class="chip">${h.freq==="diario"?"Todos los días":"Algunas veces por semana"}</span></div><div class="mut sm">${esc(h.why)||"&nbsp;"}</div><div class="minibars">${counts.map((c,i)=>`<div><i style="height:${Math.max(4,c/7*100)}%"></i><span>${c}</span></div>`).join("")}</div><p class="sm mut" style="margin:10px 0 0">Racha actual: <b style="color:var(--ink)">${streak(h)}</b></p></section>`}).join("")}</div>`:""}`;
 }
 bind.habitos=()=>{
@@ -358,8 +397,8 @@ function vComidas(){
   const recs=all("recipe").sort((a,b)=>a.name.localeCompare(b.name));
   return `<div class="head"><div><h1>Comidas</h1><p>Planea unas comidas y la lista del súper se arma sola.</p></div>
   <div class="row"><button class="btn sm" id="fPrev" aria-label="Semana anterior">‹</button><b class="sm">${mon.getDate()} ${MES[mon.getMonth()].slice(0,3)} – ${sun.getDate()} ${MES[sun.getMonth()].slice(0,3)}</b><button class="btn sm" id="fNext" aria-label="Semana siguiente">›</button>${st.mealOff?'<button class="btn sm" id="fNow">Hoy</button>':""}</div></div>
-  <section class="panel scroll" style="padding:10px"><div class="meals"><div></div>${days.map(d=>`<div class="mh${ds(d)===tk?" tdy":""}">${DIA[d.getDay()]} ${d.getDate()}</div>`).join("")}
-  ${SLOTS.map(([s,l])=>`<div class="ml">${l}</div>${days.map(d=>{const k=ds(d),m=meal(k,s);return m?`<button class="mc c${{des:1,com:2,cen:3}[s]}" data-meal="${k}|${s}">${esc(m.name)}${m.tag?`<span class="chip o" style="margin-top:4px">${esc(TAGS[m.tag])}</span>`:""}</button>`:`<button class="mc empty-c" data-meal="${k}|${s}" aria-label="Agregar ${l} ${d.getDate()}">＋</button>`}).join("")}`).join("")}</div></section>
+  <section class="panel scroll" style="padding:10px"><div class="meals">${days.map((d,i)=>`<div class="mh${ds(d)===tk?" tdy":""}" style="--d:${i+2};--s:1">${DIA[d.getDay()]} ${d.getDate()}</div>`).join("")}
+  ${SLOTS.map(([s,l],j)=>`<div class="ml" style="--d:1;--s:${j+2}">${l}</div>${days.map((d,i)=>{const k=ds(d),m=meal(k,s),pos=`style="--d:${i+2};--s:${j+2}"`;return m?`<button class="mc c${{des:1,com:2,cen:3}[s]}" ${pos} data-meal="${k}|${s}">${esc(m.name)}${m.tag?`<span class="chip o" style="margin-top:4px">${esc(TAGS[m.tag])}</span>`:""}</button>`:`<button class="mc empty-c" ${pos} data-meal="${k}|${s}" aria-label="Agregar ${l} ${d.getDate()}">＋</button>`}).join("")}`).join("")}</div></section>
   <div class="grid g2" style="margin-top:14px">
    <section class="panel"><p class="lbl">Hoy en la noche</p>${tonight?`<h3 style="font-size:28px">${esc(tonight.name)}</h3><p class="mut sm" style="margin:6px 0">${tonight.tag?esc(TAGS[tonight.tag]):"Cena"}${tr&&tr.mins?" · "+tr.mins+" min":""}</p>${tr?`<div class="sm">${tr.ingredients.map(esc).join(" · ")}</div>`:""}`:'<div class="empty">Sin cena planeada. Toca un espacio de la tabla.</div>'}</section>
    <section class="panel"><div class="spread"><p class="lbl" style="margin:0">Lista del súper · ${gd} de ${groc.length}</p><div class="row"><button class="btn sm" id="gAuto">Llenar con la semana</button>${gd?'<button class="btn sm ghost" id="gClear">Quitar comprados</button>':""}</div></div>
@@ -455,13 +494,19 @@ function abrirAtajo(){
   if(!atajo)return;
   const listo={gasto:()=>dinero.summary(),tarea:()=>S.loaded}[atajo]||(()=>agenda.listo());
   if(!listo())return setTimeout(abrirAtajo,300);
-  const q=atajo;atajo=null;
-  history.replaceState(null,"",location.pathname+"#"+(q==="gasto"?"dinero":q==="tarea"?"plan":q==="actividad"?"agenda":q==="cumple"?"agenda-cumples":"agenda-pendientes"));route();
-  if(q==="gasto")dinero.newExpense();else if(q==="tarea")taskDlg();else agenda.nuevo(q);
+  const q=atajo;atajo=null;history.replaceState(null,"",location.pathname+location.hash);agregar(q);
+}
+// Abre el formulario en su sección. Se usa en los atajos y en el botón ＋ de Inicio.
+function agregar(q){
+  if(q==="tarea")return taskDlg();
+  history.pushState(null,"",location.pathname+"#"+(q==="gasto"?"dinero":q==="actividad"?"agenda":q==="cumple"?"agenda-cumples":"agenda-pendientes"));route();
+  if(q==="gasto")dinero.newExpense();else agenda.nuevo(q);
 }
 
 /* ---------- menú del celular ---------- */
-$("#tbAdd").onclick=()=>{if(view==="dinero")dinero.newExpense();else if(view==="agenda")agenda.add();else if(S.loaded)taskDlg(view==="plan"&&st.planMode==="mes"?{kind:"task",text:"",date:st.selDay,time:"",done:false,color:0}:undefined)};
+$("#tbAdd").onclick=()=>{if(view==="dinero")return dinero.newExpense();if(view==="agenda")return agenda.add();if(!S.loaded)return;
+  const f={habitos:habDlg,metas:goalDlg,retos:chDlg,viajes:tripDlg}[view];if(f)f();else if(view!=="plan")$("#nuevo").showModal();else taskDlg(view==="plan"&&st.planMode==="mes"?{kind:"task",text:"",date:st.selDay,time:"",done:false,color:0}:undefined)};
+$("#nuevo").onclick=e=>{const b=e.target.closest("[data-n]");if(b||e.target.id==="nuevo"||e.target.closest("[data-x]"))$("#nuevo").close();if(b)agregar(b.dataset.n)};
 $("#tbMore").onclick=()=>$("#more").showModal();
 $("#moreX").onclick=()=>$("#more").close();
 $("#more").onclick=e=>{if(e.target.id==="more"||e.target.closest("nav a"))$("#more").close()};

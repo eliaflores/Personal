@@ -48,7 +48,7 @@ aside a.soon{opacity:.45}
 aside a small{margin-left:auto;font-size:10px}
 .sideout{margin-top:22px;padding:12px 8px 0;border-top:1px solid #3a2e27;font-size:12px;color:#8f8378;overflow-wrap:anywhere}
 .sideout button{border:0;background:transparent;color:var(--sideink);padding:8px 0;cursor:pointer;font-size:14px;display:block}
-.tabbar,.more-sheet{display:none}
+.tabbar{display:none}
 main{padding:calc(20px + env(safe-area-inset-top,0px)) clamp(16px,3vw,36px) 60px;max-width:1240px;width:100%}
 .capture{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:4px 6px 4px 12px;max-width:420px;margin-bottom:26px}
 .capture input{border:0;background:transparent;flex:1;padding:8px 0;outline:0}
@@ -61,11 +61,35 @@ main{padding:calc(20px + env(safe-area-inset-top,0px)) clamp(16px,3vw,36px) 60px
 .signin p{color:var(--mut);margin:12px 0 22px}
 .signin .btn{width:100%;justify-content:center;min-height:50px}
 .signin .err{color:var(--bad);font-size:14px;margin:14px 0 0}
-.aglist{margin-top:6px}
-.aglist a{text-decoration:none;color:var(--ink)}
-.aglist i{width:10px;height:10px;border-radius:3px;flex:none}
-.aglist .m span{display:block}
-.aglist .off .tt{text-decoration:line-through;color:var(--mut)}
+/* inicio */
+.ini{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:14px;align-items:start}
+.ini>div{display:grid;gap:14px}
+.dia{margin-top:6px}
+.dia .m{text-decoration:none;color:var(--ink);overflow-wrap:anywhere}
+.dia .m>span{display:block}
+.dia .tt i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:8px}
+.dia .sq{width:22px;flex:none}
+.dia .off .tt{text-decoration:line-through;color:var(--mut)}
+.dia .late{color:var(--bad)}
+.dia .it>.num{white-space:nowrap}
+.vd{display:grid;grid-template-columns:92px minmax(0,1fr);gap:0 12px;border-bottom:1px solid var(--line)}
+.vd:last-of-type{border-bottom:0}
+.vd>p{margin:0;padding:10px 0;font-size:14px;color:var(--mut)}
+.vd>p b{color:var(--ink);font-weight:500}
+.vd .dia{margin:0}
+.vd .pie{grid-column:-2/-1;margin:0 0 10px}
+.vd .sq{display:none}
+.abrir{font-size:13px;font-weight:500;text-underline-offset:3px}
+.pie{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;font-size:13px}
+.pie:empty{display:none}
+.pie.nuevo{padding:0 4px;margin:4px 0 0}
+.viaje{display:block;margin-top:8px;text-decoration:none}
+.viaje b{display:block;font:400 26px/1.15 var(--serif)}
+.toast button{border:0;background:transparent;color:inherit;font-weight:600;text-decoration:underline;text-underline-offset:3px;margin-left:12px;padding:4px 0;cursor:pointer}
+.more-sheet[open]{display:block;padding:18px}
+.more-sheet nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
+.more-sheet nav a,.more-sheet nav button{display:flex;align-items:center;gap:10px;text-align:left;border:0;background:var(--card2);border-radius:12px;padding:15px 14px;text-decoration:none;font-weight:500;cursor:pointer}
+.more-sheet nav svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 /* ---------- celular ---------- */
 @media(max-width:860px){
  .shell{display:block}
@@ -78,8 +102,6 @@ main{padding:calc(20px + env(safe-area-inset-top,0px)) clamp(16px,3vw,36px) 60px
  .tabbar .on{color:#bfd0e6;font-weight:600}
  .tabbar .plus span{width:44px;height:44px;border-radius:50%;background:#bfd0e6;color:#1f1713;display:grid;place-items:center}
  .more-sheet[open]{display:block;margin:auto 0 0;width:100%;max-width:none;border-radius:18px 18px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
- .more-sheet nav{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}
- .more-sheet nav a{background:var(--card2);border-radius:12px;padding:15px 14px;text-decoration:none;font-weight:500}
  .more-sheet nav a.on{background:var(--blue)}
  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))!important}
 }
@@ -143,7 +165,7 @@ main{padding:calc(20px + env(safe-area-inset-top,0px)) clamp(16px,3vw,36px) 60px
 .hg{border-collapse:separate;border-spacing:4px;font-size:12px}
 .hg th{font-weight:500;color:var(--mut);text-align:center;min-width:24px}
 .hg th.today{color:var(--ink);font-weight:700}
-.hg td.n{white-space:nowrap;padding-right:10px;font-size:13px;cursor:pointer;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+.hg td.n{position:sticky;left:0;background:var(--card);z-index:1;white-space:nowrap;padding-right:10px;font-size:13px;cursor:pointer;max-width:170px;overflow:hidden;text-overflow:ellipsis}
 .hg td.c{text-align:right;color:var(--mut);padding-left:8px;white-space:nowrap}
 .cell{width:24px;height:24px;border-radius:6px;border:1px solid var(--line);background:var(--card2);cursor:pointer;padding:0;display:block}
 .cell.on{background:var(--blue);border-color:var(--blueb)}
@@ -183,6 +205,7 @@ textarea.note{width:100%;min-height:110px;border:1px solid var(--line);border-ra
 .sd.off{opacity:.4}
 /* comidas */
 .meals{display:grid;grid-template-columns:80px repeat(7,minmax(105px,1fr));gap:5px;min-width:840px}
+.meals>*{grid-row:var(--s);grid-column:var(--d)}
 .meals .mh.tdy{color:var(--ink);font-weight:700}
 .ml{font-size:11px;font-weight:600;color:var(--mut);align-self:center;text-transform:uppercase;letter-spacing:.04em}
 .mc{border:1px solid var(--line);border-radius:9px;padding:8px;min-height:62px;background:var(--card2);text-align:left;font-size:13px;cursor:pointer;display:flex;flex-direction:column;align-items:flex-start;gap:2px}
@@ -213,9 +236,40 @@ dialog::backdrop{background:rgba(20,14,10,.5)}
  .add{min-height:44px}
  .day h4{font-size:12px}
  .cell{width:32px;height:32px}
- .hg td.n{position:sticky;left:0;background:var(--card);max-width:120px;z-index:1}
  .chip[data-tb]{min-height:36px;padding:2px 14px}
  .seg button{min-height:38px}
+ /* la barra para anotar solo sale donde sirve; en lo demás queda más espacio */
+ #main:not([data-view=inicio]):not([data-view=plan]) .capture,.solo-pc{display:none}
+ .ini{grid-template-columns:minmax(0,1fr)}
+ .panel{padding:16px}
+ .dia .it{min-height:48px;padding:8px 0}
+ .dia .sq{display:none}
+ .dia .tick{margin:-8px 0;box-shadow:0 0 0 8px transparent}
+ .vd{grid-template-columns:minmax(0,1fr)}
+ .vd>p{padding:10px 0 0;font-size:13px}
+ .abrir,.pie a{padding:8px 0;margin:-8px 0}
+ .pie{gap:12px 18px;margin-top:14px}
+ /* plan: hoy primero, los días que ya pasaron al final */
+ .day.past{order:1;opacity:.65}
+ /* hábitos: la última semana, con botones grandes */
+ .hg,.hg tbody{display:block}
+ .hg thead{display:none}
+ .hg tr{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px;padding:10px 0;border-bottom:1px solid var(--line)}
+ .hg tr:last-child{border-bottom:0}
+ .hg td{padding:0}
+ .hg td.n{position:static;grid-column:1/6;grid-row:1;max-width:none;font-size:15px;font-weight:500;padding:6px 0;white-space:normal}
+ .hg td.c{grid-column:6/-1;grid-row:1;align-self:center;white-space:normal}
+ .cell{width:100%;height:44px}
+ .cell::after{content:attr(data-n);font-size:11px;color:var(--mut)}
+ .cell.on::after{color:light-dark(#22344d,#fff);font-weight:600}
+ /* comidas: los días hacia abajo, sin moverse de lado */
+ .meals{grid-template-columns:44px repeat(3,minmax(0,1fr));min-width:0}
+ .meals>*{grid-row:var(--d);grid-column:var(--s)}
+ .meals .mh{align-self:center}
+ .meals .ml{text-align:center;font-size:10px}
+ .meals .mc{min-height:52px;overflow-wrap:anywhere;hyphens:auto}
+ #dlg[open]{margin:auto 0 0;width:100%;max-width:none;border-radius:18px 18px 0 0}
+ #dlg .dlg{padding-bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 }
 </style>
 </head>
@@ -240,7 +294,7 @@ dialog::backdrop{background:rgba(20,14,10,.5)}
   <a href="#viajes" data-v="viajes">Viajes</a>
   <div class="sideout"><span data-mail></span><button type="button" data-out>Cerrar sesión</button></div>
 </aside>
-<main>
+<main id="main">
 <form class="capture" id="capture"><span style="color:var(--mut)" aria-hidden="true">✎</span><input id="capIn" placeholder="Anota una idea, la acomodas luego" autocomplete="off" aria-label="Captura rápida"></form>
 <div id="banner" class="banner" hidden></div>
 <div id="view"></div>
@@ -249,13 +303,14 @@ dialog::backdrop{background:rgba(20,14,10,.5)}
 </main>
 <nav class="tabbar" id="tabbar" aria-label="Secciones">
   <a href="#inicio" data-v="inicio"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v9h-5v-6H9v6H4z"/></svg>Inicio</a>
-  <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Plan</a>
+  <a href="#agenda" data-v="agenda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg>Agenda</a>
   <button type="button" class="plus" id="tbAdd" aria-label="Agregar"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></span></button>
   <a href="#dinero" data-v="dinero"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3"/></svg>Dinero</a>
   <button type="button" id="tbMore"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>Más</button>
 </nav>
 </div>
-<dialog class="more-sheet" id="more"><div class="spread"><h2 style="font-size:28px">Más</h2><button class="btn sm" type="button" id="moreX">Cerrar</button></div><nav><a href="#agenda" data-v="agenda">Agenda</a><a href="#habitos" data-v="habitos">Hábitos</a><a href="#metas" data-v="metas">Metas</a><a href="#tu-ano" data-v="tu-ano">Tu año</a><a href="#retos" data-v="retos">Retos</a><a href="#comidas" data-v="comidas">Comidas</a><a href="#viajes" data-v="viajes">Viajes</a></nav><div class="spread sm mut"><span data-mail style="overflow-wrap:anywhere"></span><button class="btn sm" type="button" data-out>Cerrar sesión</button></div></dialog>
+<dialog class="more-sheet" id="more"><div class="spread"><h2 style="font-size:28px">Más</h2><button class="btn sm" type="button" id="moreX">Cerrar</button></div><nav><a href="#plan" data-v="plan">Plan</a><a href="#habitos" data-v="habitos">Hábitos</a><a href="#metas" data-v="metas">Metas</a><a href="#tu-ano" data-v="tu-ano">Tu año</a><a href="#retos" data-v="retos">Retos</a><a href="#comidas" data-v="comidas">Comidas</a><a href="#viajes" data-v="viajes">Viajes</a></nav><div class="spread sm mut"><span data-mail style="overflow-wrap:anywhere"></span><button class="btn sm" type="button" data-out>Cerrar sesión</button></div></dialog>
+<dialog class="more-sheet" id="nuevo"><div class="spread"><h2 style="font-size:28px">Agregar</h2><button class="btn sm" type="button" data-x>Cerrar</button></div><nav><button type="button" data-n="gasto"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18v12H3zM3 10h18M7 15h3"/></svg><span>Gasto</span></button><button type="button" data-n="actividad"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"/></svg><span>Actividad</span></button><button type="button" data-n="pendiente"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l2 2 3-4M12 7h8M4 16l2 2 3-4M12 16h8"/></svg><span>Pendiente trabajo</span></button><button type="button" data-n="personal"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7l2 2 3-4M12 7h8M4 16l2 2 3-4M12 16h8"/></svg><span>Pendiente personal</span></button><button type="button" data-n="tarea"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5zM9 12l2 2 4-4"/></svg><span>Tarea del Plan</span></button><button type="button" data-n="cumple"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11h16v9H4zM3 8h18v3H3zM12 8v12M12 8c-5 0-5-5-2-4 1 0 2 2 2 4zM12 8c5 0 5-5 2-4-1 0-2 2-2 4z"/></svg><span>Cumpleaños</span></button></nav></dialog>
 <dialog id="dlg"><form class="dlg" id="dlgF" method="dialog"></form></dialog>
 <script type="module" src="app.js"></script>
 </body>
